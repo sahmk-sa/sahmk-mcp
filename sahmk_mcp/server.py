@@ -29,7 +29,7 @@ mcp = FastMCP(
     "sahmk",
     instructions=(
         "SAHMK provides real-time and historical Saudi stock market (Tadawul) data "
-        "for 350+ listed stocks. Stock inputs can be numeric symbols "
+        "for every company listed on TASI and Nomu. Stock inputs can be numeric symbols "
         "(e.g. '2222' for Aramco, '1120' for Al Rajhi Bank, '7010' for STC) "
         "or company names/aliases supported by the backend resolver. "
         "Use get_quote for a single stock price, get_quotes to compare multiple stocks, "
