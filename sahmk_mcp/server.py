@@ -1213,6 +1213,13 @@ def get_historical(
         "(default: '1d'). Legacy aliases accepted: '30m'->'30min', '60m'->'60min', "
         "'1m'->'1mo' (monthly, NOT one-minute). Plan and date-window limits apply to intraday intervals.",
     ] = None,
+    adjustment: Annotated[
+        Optional[str],
+        "'capital' (default): exchange Performance Summary print, adjusted for bonus shares, "
+        "splits, and rights; cash dividends are not removed. 'none': exchange Unadjusted Prices & "
+        "Volume tab, as printed. adjusted_close is the capital-adjusted close either way. "
+        "Daily, weekly, and monthly bars only; intraday bars are as traded.",
+    ] = None,
 ) -> dict:
     """Get historical OHLCV price data for a Saudi stock over a date range.
     Use this when the user asks for past prices, price trends, or chart-style historical data."""
@@ -1224,12 +1231,16 @@ def get_historical(
             "1min, 5min, 15min, 30min, 60min, 1d, 1w, 1mo "
             "(legacy aliases: 30m, 60m, 1m = monthly)."
         )
+    if adjustment is not None and adjustment not in ("capital", "none"):
+        raise ValueError("Invalid adjustment: must be 'capital' or 'none'.")
+    historical_kwargs = {"from_date": from_date, "to_date": to_date, "interval": interval}
+    if adjustment is not None:
+        # Only sent when asked, so older sahmk SDKs keep working.
+        historical_kwargs["adjustment"] = adjustment
     normalized_symbol = _normalize_symbol_input(symbol)
     client = _get_client()
     try:
-        return client.historical(
-            normalized_symbol, from_date=from_date, to_date=to_date, interval=interval
-        ).raw
+        return client.historical(normalized_symbol, **historical_kwargs).raw
     except SahmkError as error:
         try:
             _raise_if_ambiguous_identifier(error, normalized_symbol)
@@ -1239,12 +1250,7 @@ def get_historical(
             )
             if resolved_symbol and resolved_symbol != normalized_symbol:
                 return _to_raw_response(
-                    client.historical(
-                        resolved_symbol,
-                        from_date=from_date,
-                        to_date=to_date,
-                        interval=interval,
-                    )
+                    client.historical(resolved_symbol, **historical_kwargs)
                 )
             raise error
 

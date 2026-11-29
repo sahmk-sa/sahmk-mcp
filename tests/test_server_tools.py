@@ -1089,6 +1089,21 @@ class TestNewCuratedTools(unittest.TestCase):
         )
 
     @patch("sahmk_mcp.server._get_client")
+    def test_get_historical_passes_adjustment_only_when_given(self, mock_get_client):
+        client = MagicMock()
+        client.historical.return_value.raw = {"symbol": "9607", "data": []}
+        mock_get_client.return_value = client
+
+        server.get_historical(symbol="9607", adjustment="none")
+        client.historical.assert_called_with(
+            "9607", from_date=None, to_date=None, interval=None, adjustment="none"
+        )
+        server.get_historical(symbol="9607")
+        client.historical.assert_called_with("9607", from_date=None, to_date=None, interval=None)
+        with self.assertRaises(ValueError):
+            server.get_historical(symbol="9607", adjustment="split")
+
+    @patch("sahmk_mcp.server._get_client")
     def test_get_historical_falls_back_to_identifier_resolution(self, mock_get_client):
         client = MagicMock()
 
