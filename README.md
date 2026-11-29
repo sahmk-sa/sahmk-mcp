@@ -86,7 +86,7 @@ Path shapes are unchanged (`/api/v1/`, `/api/v2/`, `/ws/v1/`). Portal/dashboard 
 pip install sahmk-mcp
 ```
 
-Requires `sahmk>=0.17.0` for current MCP-SDK compatibility (default host `api.sahmk.sa`, market depth, live trades with session recovery, events, canonical historical intervals, and portfolio tools).
+Requires `sahmk>=0.18.0` for current MCP-SDK compatibility (default host `api.sahmk.sa`, market depth, live trades with session recovery, events, canonical historical intervals, and portfolio tools).
 
 ## Security
 
@@ -206,6 +206,7 @@ sahmk-mcp
 - `companies_list.limit`: integer greater than 0.
 - `companies_list.offset`: integer greater than or equal to 0.
 - `get_historical.interval`: `1min`, `5min`, `15min`, `30min`, `60min`, `1d`, `1w`, or `1mo` (default `1d`). Legacy aliases `30m`, `60m`, and `1m` are accepted; `1m` means one month, not one minute.
+- `get_historical.adjustment`: `capital` (default) is the exchange Performance Summary print, adjusted for bonus shares, splits, and rights; `none` is the exchange Unadjusted Prices & Volume tab. Same fields either way; `adjusted_close` stays the capital-adjusted close. Daily, weekly, and monthly bars only.
 - Portfolio tools take `portfolio_id` as a positive integer from `get_portfolios`.
 - `create_portfolio_transaction`: single mode needs `transaction_type` (`deposit`, `buy`, `sell`, `withdrawal`, `dividend`, `fee`) and `amount_sar`; batch mode sends `transactions` plus `batch_idempotency_key` and no single-mode fields. Entries dated before the latest `executed_at` are rejected.
 - `set_portfolio_holdings`: `scope` is `full` or `partial`; `cash_policy` is `auto_fund` or `require_cash`; `dry_run` defaults to true; applying needs the dry run's `plan_token`.
@@ -294,6 +295,7 @@ Note: historical intervals are plan-gated. Starter gets `1d`/`1w`/`1mo`; Pro add
 
 ## Release Notes
 
+- `0.10.0`: require `sahmk>=0.18.0`; `get_historical` adds `adjustment` (`capital` default, or `none` for the exchange Unadjusted Prices & Volume tab).
 - `0.9.0`: require `sahmk>=0.17.0`; `get_historical` accepts the canonical intervals (`1min`, `5min`, `15min`, `30min`, `60min`, `1d`, `1w`, `1mo`) plus legacy aliases; `get_trades` adds `date`, `after_seq`, and `cursor` for session recovery and returns `trade_seq` and `page`; add the nine portfolio tools available on the hosted server.
 - `0.8.1`: bump minimum `sahmk` SDK requirement to `0.16.0`.
 - `0.8.0`: add optional `side` to `get_trades` events (`buy`/`sell`/`null`) with backward-compatible output for payloads that omit it.
