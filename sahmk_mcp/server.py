@@ -1255,6 +1255,9 @@ def get_historical(
             raise error
 
 
+_ACCUMULATED_LOSSES_FILTERS = ("flagged", "not_flagged", "unknown", "20_35", "35_50", "50_plus")
+
+
 @mcp.tool
 def companies_list(
     search: Annotated[
@@ -1273,11 +1276,27 @@ def companies_list(
         int,
         "Pagination offset (must be >= 0).",
     ] = 0,
+    accumulated_losses: Annotated[
+        Optional[str],
+        "Optional accumulated-loss filter: 'flagged', 'not_flagged', 'unknown', "
+        "or an Exchange band '20_35', '35_50', '50_plus' (percent of capital).",
+    ] = None,
 ) -> dict:
     """Discover listed companies and symbols.
-    Use this first to find/validate symbols before quote/company calls."""
+    Use this first to find/validate symbols before quote/company calls.
+    Each result has screening.accumulated_losses (status and Exchange band; Starter
+    and above add percent_of_capital, as_of and source). 'unknown' means no
+    disclosure in the last 12 months, not that the company is unflagged."""
     _validate_limit_offset(limit=limit, offset=offset)
     normalized_market = _normalize_market(market, name="market")
+    kwargs = {}
+    if accumulated_losses is not None:
+        value = str(accumulated_losses).strip().lower()
+        if value not in _ACCUMULATED_LOSSES_FILTERS:
+            raise ValueError(
+                "Invalid accumulated_losses. Use one of: " + ", ".join(_ACCUMULATED_LOSSES_FILTERS)
+            )
+        kwargs["accumulated_losses"] = value
     client = _get_client()
     return _to_raw_response(
         client.companies(
@@ -1285,6 +1304,7 @@ def companies_list(
             market=normalized_market,
             limit=limit,
             offset=offset,
+            **kwargs,
         )
     )
 

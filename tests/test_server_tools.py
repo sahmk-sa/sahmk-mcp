@@ -56,6 +56,20 @@ class TestNewCuratedTools(unittest.TestCase):
             offset=0,
         )
 
+    @patch("sahmk_mcp.server._get_client")
+    def test_companies_list_passes_accumulated_losses_filter(self, mock_get_client):
+        client = MagicMock()
+        client.companies.return_value.raw = {"results": [], "count": 0, "total": 0, "limit": 100, "offset": 0}
+        mock_get_client.return_value = client
+
+        server.companies_list(accumulated_losses="50_PLUS")
+
+        client.companies.assert_called_once_with(
+            search=None, market=None, limit=100, offset=0, accumulated_losses="50_plus"
+        )
+        with self.assertRaisesRegex(ValueError, "Invalid accumulated_losses"):
+            server.companies_list(accumulated_losses="red")
+
     def test_companies_list_rejects_invalid_limit(self):
         with self.assertRaisesRegex(ValueError, "Invalid limit"):
             server.companies_list(limit=0)
