@@ -205,7 +205,7 @@ sahmk-mcp
 - `companies_list.market`: `TASI` or `NOMU` (`NOMUC` alias is accepted and normalized).
 - `companies_list.limit`: integer greater than 0.
 - `companies_list.offset`: integer greater than or equal to 0.
-- `companies_list.accumulated_losses`: `flagged`, `not_flagged`, `unknown`, `not_applicable`, or a band (`20_35`, `35_50`, `50_plus`). Each row carries `screening.accumulated_losses` with `status` and `band`; Starter and above also get `percent_of_capital`, `as_of`, and `source`. `unknown` means no disclosure in the last 12 months, not a confirmed absence of a flag. ETFs, closed-end funds, and Sukuk are `not_applicable`.
+- `companies_list.accumulated_losses`: `flagged`, `not_flagged`, `unknown`, `not_applicable`, or a band (`20_35`, `35_50`, `50_plus`). Each row carries `screening.accumulated_losses` with `status` and `band`; Starter and above also get `percent_of_capital`, `as_of`, and `source`. Status comes from the Saudi Exchange list of companies with accumulated losses and company disclosures: a company not on the list is `not_flagged`, and `unknown` means neither source covers it. ETFs, closed-end funds, and Sukuk are `not_applicable`.
 - `get_historical.interval`: `1min`, `5min`, `15min`, `30min`, `60min`, `1d`, `1w`, or `1mo` (default `1d`). A `1w` bar is one Saudi trading week, Sunday to Thursday (Saturday to Wednesday before 30 June 2013). Legacy aliases `30m`, `60m`, and `1m` are accepted; `1m` means one month, not one minute.
 - `get_historical.adjustment`: `capital` (default) is adjusted for bonus shares, stock splits, and rights issues; cash dividends are not deducted. `none` is prices as traded, with no adjustment. Same fields either way; `adjusted_close` stays the capital-adjusted close. Daily, weekly, and monthly bars only; intraday bars are as traded. The response's `adjustment` field says which prices were returned. A symbol without unadjusted prices returns HTTP 422 `UNADJUSTED_UNAVAILABLE`.
 - Portfolio tools take `portfolio_id` as a positive integer from `get_portfolios`.
@@ -296,6 +296,7 @@ Note: historical intervals are plan-gated. Starter gets `1d`/`1w`/`1mo`; Pro add
 
 ## Release Notes
 
+- `0.13.2`: `companies_list` describes accumulated-loss status from the Saudi Exchange list and company disclosures.
 - `0.13.1`: `get_historical.adjustment` describes `capital` and `none` by what they mean.
 - `0.13.0`: require `sahmk>=0.21.0`; `get_historical` documents the response's `adjustment` field, the 422, and that cash dividends are not removed.
 - `0.12.0`: require `sahmk>=0.20.0`; `companies_list.accumulated_losses` accepts `not_applicable` (ETFs, closed-end funds, Sukuk); `get_historical` documents Saudi trading weeks for `1w`.

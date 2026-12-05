@@ -1291,8 +1291,9 @@ def companies_list(
     """Discover listed companies and symbols.
     Use this first to find/validate symbols before quote/company calls.
     Each result has screening.accumulated_losses (status and Exchange band; Starter
-    and above add percent_of_capital, as_of and source). 'unknown' means no
-    disclosure in the last 12 months, not that the company is unflagged.
+    and above add percent_of_capital, as_of and source), from the Saudi Exchange
+    list of companies with accumulated losses and company disclosures. A company
+    not on the list is 'not_flagged'; 'unknown' means neither source covers it.
     ETFs, closed-end funds and Sukuk are 'not_applicable'."""
     _validate_limit_offset(limit=limit, offset=offset)
     normalized_market = _normalize_market(market, name="market")
