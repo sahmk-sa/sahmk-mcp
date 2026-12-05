@@ -1210,7 +1210,9 @@ def get_historical(
     interval: Annotated[
         Optional[str],
         "Bar size. Preferred: '1min', '5min', '15min', '30min', '60min', '1d', '1w', '1mo' "
-        "(default: '1d'). Legacy aliases accepted: '30m'->'30min', '60m'->'60min', "
+        "(default: '1d'). A '1w' bar is one Saudi trading week, Sunday to Thursday "
+        "(Saturday to Wednesday before 30 June 2013). "
+        "Legacy aliases accepted: '30m'->'30min', '60m'->'60min', "
         "'1m'->'1mo' (monthly, NOT one-minute). Plan and date-window limits apply to intraday intervals.",
     ] = None,
     adjustment: Annotated[
@@ -1255,7 +1257,9 @@ def get_historical(
             raise error
 
 
-_ACCUMULATED_LOSSES_FILTERS = ("flagged", "not_flagged", "unknown", "20_35", "35_50", "50_plus")
+_ACCUMULATED_LOSSES_FILTERS = (
+    "flagged", "not_flagged", "unknown", "not_applicable", "20_35", "35_50", "50_plus",
+)
 
 
 @mcp.tool
@@ -1279,14 +1283,15 @@ def companies_list(
     accumulated_losses: Annotated[
         Optional[str],
         "Optional accumulated-loss filter: 'flagged', 'not_flagged', 'unknown', "
-        "or an Exchange band '20_35', '35_50', '50_plus' (percent of capital).",
+        "'not_applicable', or an Exchange band '20_35', '35_50', '50_plus' (percent of capital).",
     ] = None,
 ) -> dict:
     """Discover listed companies and symbols.
     Use this first to find/validate symbols before quote/company calls.
     Each result has screening.accumulated_losses (status and Exchange band; Starter
     and above add percent_of_capital, as_of and source). 'unknown' means no
-    disclosure in the last 12 months, not that the company is unflagged."""
+    disclosure in the last 12 months, not that the company is unflagged.
+    ETFs, closed-end funds and Sukuk are 'not_applicable'."""
     _validate_limit_offset(limit=limit, offset=offset)
     normalized_market = _normalize_market(market, name="market")
     kwargs = {}

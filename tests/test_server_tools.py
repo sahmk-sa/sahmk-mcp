@@ -67,6 +67,10 @@ class TestNewCuratedTools(unittest.TestCase):
         client.companies.assert_called_once_with(
             search=None, market=None, limit=100, offset=0, accumulated_losses="50_plus"
         )
+        server.companies_list(accumulated_losses="not_applicable")
+        client.companies.assert_called_with(
+            search=None, market=None, limit=100, offset=0, accumulated_losses="not_applicable"
+        )
         with self.assertRaisesRegex(ValueError, "Invalid accumulated_losses"):
             server.companies_list(accumulated_losses="red")
 
