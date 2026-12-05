@@ -1217,13 +1217,12 @@ def get_historical(
     ] = None,
     adjustment: Annotated[
         Optional[str],
-        "'capital' (default): exchange Performance Summary print, adjusted for bonus shares, "
-        "splits, and rights; cash dividends are not removed. 'none': unadjusted prices, from the "
-        "exchange Unadjusted Prices & Volume tab up to the capture's last session and SAHMK's "
-        "end-of-day bars after it. adjusted_close is the capital-adjusted close either way. "
-        "Daily, weekly, and monthly bars only; intraday bars are as traded. The response's "
-        "'adjustment' field says which series was served. A symbol without unadjusted history "
-        "returns HTTP 422 UNADJUSTED_UNAVAILABLE.",
+        "'capital' (default): prices adjusted for bonus shares, stock splits, and rights issues; "
+        "cash dividends are not deducted. 'none': prices as traded, with no adjustment. "
+        "adjusted_close is the capital-adjusted close either way. Daily, weekly, and monthly "
+        "bars only; intraday bars are as traded. The response's 'adjustment' field says which "
+        "prices were returned. A symbol without unadjusted prices returns HTTP 422 "
+        "UNADJUSTED_UNAVAILABLE.",
     ] = None,
 ) -> dict:
     """Get historical OHLCV price data for a Saudi stock over a date range.
