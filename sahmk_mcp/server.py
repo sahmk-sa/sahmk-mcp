@@ -1165,6 +1165,8 @@ def get_events(
 ) -> dict:
     """Get AI-generated stock event summaries (Pro+ plan).
     Use this for recent corporate/news-style events with type, importance, and sentiment.
+    Each event's `source` is the official announcement it was built from
+    ({"name": "Saudi Exchange" | "Capital Market Authority", "url": ...}) or null.
     Optionally filter by exact exchange symbol."""
     normalized_symbol = (
         _normalize_symbol_input(symbol) if symbol is not None else None

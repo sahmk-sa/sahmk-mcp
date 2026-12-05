@@ -86,7 +86,7 @@ Path shapes are unchanged (`/api/v1/`, `/api/v2/`, `/ws/v1/`). Portal/dashboard 
 pip install sahmk-mcp
 ```
 
-Requires `sahmk>=0.21.0` for current MCP-SDK compatibility (default host `api.sahmk.sa`, market depth, live trades with session recovery, events, canonical historical intervals, and portfolio tools).
+Requires `sahmk>=0.22.0` for current MCP-SDK compatibility (default host `api.sahmk.sa`, market depth, live trades with session recovery, events, canonical historical intervals, and portfolio tools).
 
 ## Security
 
@@ -201,6 +201,7 @@ sahmk-mcp
 - `get_trades.events[].side`: optional trade side, one of `buy`, `sell`, or `null`.
 - `get_events.symbol`: optional exact exchange symbol filter; omit for market-wide recent events.
 - `get_events.limit`: optional integer from 1 to 100.
+- `get_events.events[].source`: the official announcement the event was built from, `{"name": "Saudi Exchange" | "Capital Market Authority", "url": ...}`, or `null` when there is none.
 - `get_historical.symbol`: prefers exact exchange symbol; MCP attempts SDK-backed identifier resolution for names/aliases when possible.
 - `companies_list.market`: `TASI` or `NOMU` (`NOMUC` alias is accepted and normalized).
 - `companies_list.limit`: integer greater than 0.
@@ -296,6 +297,7 @@ Note: historical intervals are plan-gated. Starter gets `1d`/`1w`/`1mo`; Pro add
 
 ## Release Notes
 
+- `0.14.0`: `get_events` events carry `source`, the official Saudi Exchange or CMA announcement, or `null`. Requires `sahmk>=0.22.0`.
 - `0.13.2`: `companies_list` describes accumulated-loss status from the Saudi Exchange list and company disclosures.
 - `0.13.1`: `get_historical.adjustment` describes `capital` and `none` by what they mean.
 - `0.13.0`: require `sahmk>=0.21.0`; `get_historical` documents the response's `adjustment` field, the 422, and that cash dividends are not removed.
