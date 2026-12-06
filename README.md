@@ -297,6 +297,7 @@ Note: historical intervals are plan-gated. Starter gets `1d`/`1w`/`1mo`; Pro add
 
 ## Release Notes
 
+- `0.14.1`: `get_financials` description covers the full statement lines, `statement_template`, and the sign rules. No code change; the lines come from the API.
 - `0.14.0`: `get_events` events carry `source`, the official Saudi Exchange or CMA announcement, or `null`. Requires `sahmk>=0.22.0`.
 - `0.13.2`: `companies_list` describes accumulated-loss status from the Saudi Exchange list and company disclosures.
 - `0.13.1`: `get_historical.adjustment` describes `capital` and `none` by what they mean.
