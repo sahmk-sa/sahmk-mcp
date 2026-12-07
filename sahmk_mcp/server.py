@@ -759,8 +759,9 @@ def get_market_summary(
 ) -> dict:
     """Get the current Saudi market summary including TASI index level, change, market direction, and advancing/declining stock counts.
     Use this for questions about the overall market today."""
+    normalized_index = _normalize_market(index, name="index")
     client = _get_client()
-    return client.market_summary(index=index).raw
+    return client.market_summary(index=normalized_index).raw
 
 
 @mcp.tool
@@ -796,10 +797,11 @@ def get_market_movers(
             f"Invalid limit: '{limit}'. Must be between 1 and 50."
         )
 
+    normalized_index = _normalize_market(index, name="index")
     client = _get_client()
     method_name = mover_handlers[type]
     mover_method = getattr(client, method_name)
-    raw = mover_method(limit=limit, index=index).raw
+    raw = mover_method(limit=limit, index=normalized_index).raw
     return _normalize_market_movers_response(type, raw)
 
 
@@ -813,8 +815,9 @@ def get_sectors(
     """Get sector performance for the Saudi market.
     Use this when the user asks for sector-level market moves or a sector snapshot.
     Returns a stable schema: index, count, items."""
+    normalized_index = _normalize_market(index, name="index")
     client = _get_client()
-    raw = client.sectors(index=index).raw
+    raw = client.sectors(index=normalized_index).raw
     return _normalize_sectors_response(raw)
 
 
@@ -1459,6 +1462,8 @@ def create_portfolio_transaction(
             entry["transaction_type"] = _normalize_transaction_type(item.get("transaction_type"))
             if entry.get("amount_sar") is None:
                 raise ValueError("Each transaction needs amount_sar.")
+            if entry.get("symbol") is not None:
+                entry["symbol"] = _normalize_symbol_input(entry["symbol"])
             normalized.append(entry)
         return client.create_portfolio_transactions(
             pid, normalized, str(batch_idempotency_key).strip()
@@ -1518,12 +1523,16 @@ def set_portfolio_holdings(
     pid = _positive_int(portfolio_id, "portfolio_id")
     if not isinstance(holdings, list):
         raise ValueError("holdings is required.")
+    normalized_holdings = []
     for item in holdings:
         if not isinstance(item, dict):
             raise ValueError("Each holding must be an object with symbol, quantity, avg_cost_sar.")
         missing = [k for k in ("symbol", "quantity", "avg_cost_sar") if item.get(k) is None]
         if missing:
             raise ValueError(f"Each holding needs symbol, quantity, avg_cost_sar (missing: {', '.join(missing)}).")
+        normalized_item = dict(item)
+        normalized_item["symbol"] = _normalize_symbol_input(item["symbol"])
+        normalized_holdings.append(normalized_item)
     if not dry_run and not str(plan_token or "").strip():
         raise ValueError("plan_token from a dry run is required when dry_run is false.")
     if expected_latest_transaction_id is not None:
@@ -1532,7 +1541,7 @@ def set_portfolio_holdings(
         )
     return _get_client().set_portfolio_holdings(
         pid,
-        holdings,
+        normalized_holdings,
         scope,
         cash_policy,
         dry_run=dry_run,

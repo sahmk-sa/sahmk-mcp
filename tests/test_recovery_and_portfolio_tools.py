@@ -215,6 +215,65 @@ class TestPortfolioTools(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "portfolio_id"):
                     server.get_portfolio(portfolio_id=bad)
 
+    def test_batch_transactions_normalizes_arabic_symbol(self):
+        txs = [
+            {"transaction_type": "buy", "amount_sar": 2660, "symbol": "٢٢٢٢"},
+            {"transaction_type": "deposit", "amount_sar": 1000},
+        ]
+        server.create_portfolio_transaction(
+            portfolio_id=7, transactions=txs, batch_idempotency_key="b2"
+        )
+        self.client.create_portfolio_transactions.assert_called_once_with(
+            7,
+            [
+                {"transaction_type": "buy", "amount_sar": 2660, "symbol": "2222"},
+                {"transaction_type": "deposit", "amount_sar": 1000},
+            ],
+            "b2",
+        )
+
+    def test_set_holdings_normalizes_arabic_symbol(self):
+        holdings = [{"symbol": "٢٢٢٢", "quantity": 100, "avg_cost_sar": 26.0}]
+        server.set_portfolio_holdings(
+            portfolio_id=7, scope="partial", cash_policy="auto_fund", holdings=holdings
+        )
+        self.client.set_portfolio_holdings.assert_called_with(
+            7,
+            [{"symbol": "2222", "quantity": 100, "avg_cost_sar": 26.0}],
+            "partial",
+            "auto_fund",
+            dry_run=True,
+            plan_token=None,
+            expected_latest_transaction_id=None,
+        )
+
+    def test_market_tools_normalize_index_alias(self):
+        self.client.market_summary.return_value.raw = {"index": "NOMU"}
+        self.client.gainers.return_value.raw = {"index": "NOMU", "gainers": []}
+        self.client.sectors.return_value.raw = {"index": "NOMU", "sectors": []}
+
+        server.get_market_summary(index="nomuc")
+        self.client.market_summary.assert_called_once_with(index="NOMU")
+
+        server.get_market_movers(type="gainers", index="nomuc")
+        self.client.gainers.assert_called_once_with(limit=None, index="NOMU")
+
+        server.get_sectors(index="nomuc")
+        self.client.sectors.assert_called_once_with(index="NOMU")
+
+    def test_market_tools_reject_invalid_index(self):
+        for fn in (
+            lambda: server.get_market_summary(index="NASDAQ"),
+            lambda: server.get_market_movers(type="gainers", index="NASDAQ"),
+            lambda: server.get_sectors(index="NASDAQ"),
+        ):
+            with self.assertRaises(ValueError):
+                fn()
+        self.client.market_summary.assert_not_called()
+        self.client.gainers.assert_not_called()
+        self.client.sectors.assert_not_called()
+
+
 
 if __name__ == "__main__":
     unittest.main()
