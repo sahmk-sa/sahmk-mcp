@@ -9,6 +9,8 @@ All notable changes to the `sahmk-mcp` server are documented in this file.
 - Tool descriptions state defaults and accepted values directly.
 - The runtime `sahmk` version check now matches the package requirement (`sahmk>=0.22.0`).
 - PyPI classifier updated from "4 - Beta" to "5 - Production/Stable".
+- `set_portfolio_holdings` and batch `create_portfolio_transaction` accept Arabic-Indic digits in `symbol` (`٢٢٢٢`), as single transactions already did. Thanks to @hajuanas92-code.
+- `get_market_summary`, `get_market_movers` and `get_sectors` reject an unknown `index` before calling the API.
 
 ## 0.14.1
 
