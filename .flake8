@@ -1,0 +1,6 @@
+[flake8]
+max-line-length = 120
+exclude = .git,__pycache__,.venv,venv,dist,build,tests
+# Tool descriptions are single long strings that agents read as written.
+per-file-ignores =
+    sahmk_mcp/server.py: E501

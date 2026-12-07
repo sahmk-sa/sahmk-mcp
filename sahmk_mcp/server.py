@@ -2,16 +2,16 @@
 
 import os
 import re
-from typing import Annotated, Any, Literal, Optional
+from typing import Annotated, Any, Literal, NoReturn, Optional
 
 from fastmcp import FastMCP
 
 from sahmk import SahmkClient, SahmkError
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_MIN_SAHMK_VERSION = (0, 17, 0)
-# Canonical public Developer API host (REST). Compatibility host app.sahmk.sa
-# remains supported via SAHMK_BASE_URL.
+# Keep in step with the sahmk requirement in pyproject.toml.
+_MIN_SAHMK_VERSION = (0, 22, 0)
+# Default REST base URL. Override with SAHMK_BASE_URL.
 _DEFAULT_BASE_URL = "https://api.sahmk.sa/api/v1"
 # Canonical intervals first, then legacy aliases the API still accepts.
 # "1m" is one MONTH (alias of "1mo"); one-minute bars are "1min".
@@ -31,7 +31,7 @@ mcp = FastMCP(
         "SAHMK provides real-time and historical Saudi stock market (Tadawul) data "
         "for every company listed on TASI and Nomu. Stock inputs can be numeric symbols "
         "(e.g. '2222' for Aramco, '1120' for Al Rajhi Bank, '7010' for STC) "
-        "or company names/aliases supported by the backend resolver. "
+        "or company names and aliases, in Arabic or English. "
         "Use get_quote for a single stock price, get_quotes to compare multiple stocks, "
         "get_market_summary for the overall market (optionally by index), get_market_movers for top gainers/losers/leaders, "
         "get_sectors for sector performance, get_company for company details, get_financials and get_dividends for fundamentals, "
@@ -51,13 +51,19 @@ mcp = FastMCP(
 )
 
 
-def _resolve_base_url() -> str:
-    """Return the REST base URL for public Developer API calls.
+def _tool_annotations(title: str, *, write: bool = False, destructive: bool = False) -> dict:
+    """Display title and safety hints for one tool, the same as the hosted server sends."""
+    return {
+        "title": title,
+        "readOnlyHint": not write,
+        "idempotentHint": not write,
+        "destructiveHint": destructive,
+        "openWorldHint": False,
+    }
 
-    Defaults to api.sahmk.sa. Override with SAHMK_BASE_URL (for example
-    https://app.sahmk.sa/api/v1) when needed. Do not point portal/dashboard
-    paths (/api/developers/*) at api.sahmk.sa.
-    """
+
+def _resolve_base_url() -> str:
+    """Return the REST base URL: SAHMK_BASE_URL when set, else api.sahmk.sa."""
     override = os.environ.get("SAHMK_BASE_URL")
     if override and override.strip():
         return override.strip().rstrip("/")
@@ -183,7 +189,7 @@ def _extract_ambiguity_candidates(payload: dict) -> list[str]:
     return candidates
 
 
-def _raise_if_ambiguous_identifier(error: SahmkError, value: str) -> None:
+def _raise_if_ambiguous_identifier(error: SahmkError, value: str) -> NoReturn:
     code = (getattr(error, "error_code", "") or "").upper()
     message = str(error).lower()
     is_ambiguous = "AMBIGU" in code or "ambiguous" in message
@@ -688,7 +694,7 @@ def _call_sdk_with_fallback(client: SahmkClient, primary: str, fallback: str, *a
     return method(*args, **kwargs)
 
 
-@mcp.tool
+@mcp.tool(annotations=_tool_annotations("Get Stock Quote"))
 def get_quote(
     identifier: Annotated[
         Optional[str],
@@ -709,8 +715,8 @@ def get_quote(
         try:
             _raise_if_ambiguous_identifier(error, normalized_identifier)
         except SahmkError:
-            # Some backends may fail single-quote name resolution while batch
-            # identifier resolution succeeds. Keep resolution backend/SDK-based.
+            # A name the single-quote lookup does not resolve can still
+            # resolve through the batch lookup, so try that before failing.
             if _is_unknown_identifier_error(error) and not _is_numeric_identifier(
                 normalized_identifier
             ):
@@ -725,7 +731,7 @@ def get_quote(
             raise error
 
 
-@mcp.tool
+@mcp.tool(annotations=_tool_annotations("Get Multiple Stock Quotes"))
 def get_quotes(
     identifiers: Annotated[
         Optional[list[str]],
@@ -750,7 +756,7 @@ def get_quotes(
         _raise_if_ambiguous_identifier(error, joined)
 
 
-@mcp.tool
+@mcp.tool(annotations=_tool_annotations("Get Market Summary"))
 def get_market_summary(
     index: Annotated[
         Optional[str],
@@ -763,7 +769,7 @@ def get_market_summary(
     return client.market_summary(index=index).raw
 
 
-@mcp.tool
+@mcp.tool(annotations=_tool_annotations("Get Market Movers"))
 def get_market_movers(
     type: Annotated[
         str,
@@ -803,7 +809,7 @@ def get_market_movers(
     return _normalize_market_movers_response(type, raw)
 
 
-@mcp.tool
+@mcp.tool(annotations=_tool_annotations("Get Sector Performance"))
 def get_sectors(
     index: Annotated[
         Optional[str],
@@ -818,7 +824,7 @@ def get_sectors(
     return _normalize_sectors_response(raw)
 
 
-@mcp.tool
+@mcp.tool(annotations=_tool_annotations("Get Company Profile"))
 def get_company(
     identifier: Annotated[
         str,
@@ -845,7 +851,7 @@ def get_company(
             raise error
 
 
-@mcp.tool
+@mcp.tool(annotations=_tool_annotations("Get Financial Statements"))
 def get_financials(
     symbol: Annotated[
         str,
@@ -855,7 +861,7 @@ def get_financials(
     ],
     type: Annotated[
         Optional[str],
-        "Optional financial view selector (e.g. statement family/profile returned by backend).",
+        "Optional statements to include: all, income, balance, or cashflow.",
     ] = None,
     period: Annotated[
         Optional[Literal["annual", "quarterly", "auto"]],
@@ -867,15 +873,15 @@ def get_financials(
     ] = None,
     history: Annotated[
         Optional[str],
-        "Optional history window selector. Common values: latest, 1y, 3y, 5y, 10y, max (backend-dependent).",
+        "Optional history window: 1y, 3y, 5y, 10y, or max.",
     ] = None,
     metrics: Annotated[
         Optional[str],
-        "Optional metrics profile selector. Common values: core, extended (backend-dependent).",
+        "Optional row size: core for short rows, extended for the full statement lines.",
     ] = None,
     result: Annotated[
         Optional[str],
-        "Optional result shaping selector. Common values: series, latest, raw (backend-dependent).",
+        "Optional result shape: series, or latest for the most recent period only.",
     ] = None,
     include_partial: Annotated[
         Optional[bool],
@@ -919,7 +925,7 @@ def get_financials(
     return _normalize_financials_response(raw)
 
 
-@mcp.tool
+@mcp.tool(annotations=_tool_annotations("Get Financial Ratios"))
 def get_ratios(
     symbol: Annotated[
         str,
@@ -979,7 +985,7 @@ def get_ratios(
     return _normalize_ratios_response(raw)
 
 
-@mcp.tool
+@mcp.tool(annotations=_tool_annotations("Compare Companies"))
 def compare_symbols(
     symbols: Annotated[
         list[str] | str,
@@ -1025,7 +1031,7 @@ def compare_symbols(
     return _normalize_compare_response(raw)
 
 
-@mcp.tool
+@mcp.tool(annotations=_tool_annotations("Get Dividends"))
 def get_dividends(
     symbol: Annotated[
         str,
@@ -1055,7 +1061,7 @@ def get_dividends(
     return _normalize_dividends_response(raw)
 
 
-@mcp.tool
+@mcp.tool(annotations=_tool_annotations("Get Market Depth"))
 def get_depth(
     symbol: Annotated[
         str,
@@ -1065,7 +1071,7 @@ def get_depth(
     ],
     levels: Annotated[
         Optional[int],
-        "Optional number of book levels to request (1-20). Backend default is 5; "
+        "Optional number of book levels to request (1-20). Default is 5; "
         "entitlement may return fewer levels than requested.",
     ] = None,
 ) -> dict:
@@ -1095,7 +1101,7 @@ def get_depth(
     return _normalize_depth_response(raw)
 
 
-@mcp.tool
+@mcp.tool(annotations=_tool_annotations("Get Recent Trades"))
 def get_trades(
     symbol: Annotated[
         str,
@@ -1105,7 +1111,7 @@ def get_trades(
     ],
     limit: Annotated[
         Optional[int],
-        "Optional page size (1-200). Backend default is typically 50.",
+        "Optional page size (1-200). Default is 50.",
     ] = None,
     date: Annotated[
         Optional[str],
@@ -1151,7 +1157,7 @@ def get_trades(
     return _normalize_trades_response(raw)
 
 
-@mcp.tool
+@mcp.tool(annotations=_tool_annotations("Get Stock Events"))
 def get_events(
     symbol: Annotated[
         Optional[str],
@@ -1160,7 +1166,7 @@ def get_events(
     ] = None,
     limit: Annotated[
         Optional[int],
-        "Optional max number of events to return (1-100). Backend default is typically 20.",
+        "Optional max number of events to return (1-100). Default is 20.",
     ] = None,
 ) -> dict:
     """Get AI-generated stock event summaries (Pro+ plan).
@@ -1195,7 +1201,7 @@ def get_events(
     return _normalize_events_response(raw)
 
 
-@mcp.tool
+@mcp.tool(annotations=_tool_annotations("Get Historical Prices"))
 def get_historical(
     symbol: Annotated[
         str,
@@ -1239,7 +1245,7 @@ def get_historical(
         )
     if adjustment is not None and adjustment not in ("capital", "none"):
         raise ValueError("Invalid adjustment: must be 'capital' or 'none'.")
-    historical_kwargs = {"from_date": from_date, "to_date": to_date, "interval": interval}
+    historical_kwargs: dict[str, Any] = {"from_date": from_date, "to_date": to_date, "interval": interval}
     if adjustment is not None:
         # Only sent when asked, so older sahmk SDKs keep working.
         historical_kwargs["adjustment"] = adjustment
@@ -1266,7 +1272,7 @@ _ACCUMULATED_LOSSES_FILTERS = (
 )
 
 
-@mcp.tool
+@mcp.tool(annotations=_tool_annotations("List Companies"))
 def companies_list(
     search: Annotated[
         Optional[str],
@@ -1319,7 +1325,6 @@ def companies_list(
     )
 
 
-
 # -----------------------------------------------------------------------------
 # Portfolios
 #
@@ -1329,13 +1334,7 @@ def companies_list(
 
 
 def _portfolio_annotations(title: str, *, write: bool = False, destructive: bool = False) -> dict:
-    return {
-        "title": title,
-        "readOnlyHint": not write,
-        "idempotentHint": not write,
-        "destructiveHint": destructive,
-        "openWorldHint": False,
-    }
+    return _tool_annotations(title, write=write, destructive=destructive)
 
 
 def _positive_int(value: Any, name: str) -> int:
@@ -1570,7 +1569,7 @@ def get_portfolio_summary(portfolio_id: _PortfolioId) -> dict:
 @mcp.tool(annotations=_portfolio_annotations("Get Portfolio Performance"))
 def get_portfolio_performance(
     portfolio_id: _PortfolioId,
-    days: Annotated[Optional[int], "Optional window in days (backend default: 30)."] = None,
+    days: Annotated[Optional[int], "Optional window in days (default: 30)."] = None,
 ) -> dict:
     """Get the daily equity series for one portfolio."""
     if days is not None:

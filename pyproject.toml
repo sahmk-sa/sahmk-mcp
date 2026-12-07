@@ -1,15 +1,17 @@
 [project]
 name = "sahmk-mcp"
-version = "0.14.1"
-description = "Official SAHMK MCP server for Saudi market data in AI agents."
+dynamic = ["version"]
+description = "Official SAHMK MCP server: Saudi market data and portfolios for AI agents such as Claude and Cursor."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
-authors = [{ name = "Sahmk" }]
-keywords = ["mcp", "sahmk", "saudi-market", "stocks", "market-data", "ai-agents"]
+authors = [{ name = "Sahmk", email = "developer@sahmk.sa" }]
+keywords = ["mcp", "model-context-protocol", "sahmk", "tadawul", "tasi", "saudi-market", "stocks", "market-data", "ai-agents"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Operating System :: OS Independent",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
@@ -29,9 +31,33 @@ sahmk-mcp = "sahmk_mcp.server:main"
 
 [project.urls]
 Homepage = "https://sahmk.sa/developers"
+Documentation = "https://sahmk.sa/developers/docs"
 Repository = "https://github.com/sahmk-sa/sahmk-mcp"
 Issues = "https://github.com/sahmk-sa/sahmk-mcp/issues"
+Changelog = "https://github.com/sahmk-sa/sahmk-mcp/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+dev = [
+    "flake8>=6.0",
+    "mypy>=1.8",
+]
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "sahmk_mcp/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "sahmk_mcp",
+    "tests",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+]
+
+[tool.mypy]
+files = ["sahmk_mcp"]
+ignore_missing_imports = true

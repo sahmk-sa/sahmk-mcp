@@ -4,9 +4,18 @@
 
 > **Official distribution:** GitHub (`sahmk-sa/sahmk-mcp`) and PyPI (`sahmk-mcp`) only. Do not install from third-party forks.
 
-Official SAHMK MCP server for [SAHMK](https://sahmk.sa/developers) — use Saudi market data inside AI agents such as Cursor and Claude Desktop.
+Official [SAHMK](https://sahmk.sa/developers) MCP server. It gives AI agents such as Claude and Cursor live Saudi market data (TASI and Nomu), fundamentals, and your SAHMK portfolios, so an assistant can answer market questions in plain language.
 
-This MCP exposes a curated set of Sahmk tools for AI agents, so assistants can query the Saudi market in natural language.
+## Two Ways to Connect
+
+| | Hosted server | This package |
+|---|---|---|
+| Where it runs | SAHMK runs it at `https://mcp.sahmk.sa/mcp` | On your machine, as `sahmk-mcp` |
+| Install | Nothing | `pip install sahmk-mcp` |
+| Sign-in | Your SAHMK account (OAuth) in the client | `SAHMK_API_KEY` in the client config |
+| Best for | Clients that accept a remote MCP URL, such as Claude and ChatGPT | Clients that launch a local command, such as Claude Desktop and Cursor, or when you want a specific API key |
+
+Both expose the same 24 tools over the same data, and your plan decides what each tool returns either way. To use the hosted server, add `https://mcp.sahmk.sa/mcp` as a remote MCP server (connector) in your client and sign in. Setup guide: [mcp.sahmk.sa](https://mcp.sahmk.sa/). The rest of this README covers the local package.
 
 ## Tools
 
@@ -41,12 +50,12 @@ This MCP exposes a curated set of Sahmk tools for AI agents, so assistants can q
 - Canonical inputs for quote tools are `identifier` and `identifiers`.
 - Legacy aliases `symbol` and `symbols` are still accepted for compatibility.
 - Prefer canonical keys in prompts, tool calls, and client templates.
-- Resolution is backend/SDK-backed (names, aliases, and symbols); MCP does not maintain its own symbol map.
+- Names, aliases, and symbols are resolved by the SAHMK API; the server keeps no symbol map of its own.
 
 ## When to Use MCP vs SDK
 
-- Use **MCP** for interactive agent workflows in tools like Cursor and Claude Desktop.
-- Use the **Python SDK** for scripts, automation, dashboards, alerts, backtests, and application code.
+- Use **MCP** for interactive agent workflows in tools like Claude and Cursor.
+- Use the **Python SDK** for scripts, automation, dashboards, alerts, backtests, streaming, and application code.
 
 SDK repo: [sahmk-sa/sahmk-python](https://github.com/sahmk-sa/sahmk-python)
 
@@ -67,18 +76,7 @@ SDK repo: [sahmk-sa/sahmk-python](https://github.com/sahmk-sa/sahmk-python)
 `SAHMK_API_KEY` is required for all server runs (Claude Desktop, Cursor, and direct CLI usage).  
 Set it in your MCP client `env` config or export it before running `sahmk-mcp`.
 
-Optional: `SAHMK_BASE_URL` overrides the default public Developer API host.
-
-## API Host
-
-Default REST base URL is `https://api.sahmk.sa/api/v1/` (aligned with `sahmk` SDK `0.17.0`).  
-`https://app.sahmk.sa/api/v1/` remains a fully supported compatibility host — set `SAHMK_BASE_URL` if you need it:
-
-```bash
-export SAHMK_BASE_URL="https://app.sahmk.sa/api/v1"
-```
-
-Path shapes are unchanged (`/api/v1/`, `/api/v2/`, `/ws/v1/`). Portal/dashboard routes (`/api/developers/*`) stay on `app.sahmk.sa` and are not used by this MCP.
+Optional: `SAHMK_BASE_URL` overrides the REST base URL. The default is `https://api.sahmk.sa/api/v1`.
 
 ## Installation
 
@@ -86,7 +84,7 @@ Path shapes are unchanged (`/api/v1/`, `/api/v2/`, `/ws/v1/`). Portal/dashboard 
 pip install sahmk-mcp
 ```
 
-Requires `sahmk>=0.22.0` for current MCP-SDK compatibility (default host `api.sahmk.sa`, market depth, live trades with session recovery, events, canonical historical intervals, and portfolio tools).
+Python 3.10 or newer. Installs the [`sahmk`](https://github.com/sahmk-sa/sahmk-python) SDK (`>=0.22.0`) and `fastmcp`.
 
 ## Security
 
@@ -113,22 +111,6 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
 }
 ```
 
-Optional compatibility host override (same paths on `app.sahmk.sa`):
-
-```json
-{
-  "mcpServers": {
-    "sahmk": {
-      "command": "sahmk-mcp",
-      "env": {
-        "SAHMK_API_KEY": "your_api_key",
-        "SAHMK_BASE_URL": "https://app.sahmk.sa/api/v1"
-      }
-    }
-  }
-}
-```
-
 ### Cursor
 
 Add to `.cursor/mcp.json`:
@@ -140,22 +122,6 @@ Add to `.cursor/mcp.json`:
       "command": "sahmk-mcp",
       "env": {
         "SAHMK_API_KEY": "your_api_key"
-      }
-    }
-  }
-}
-```
-
-Optional compatibility host override:
-
-```json
-{
-  "mcpServers": {
-    "sahmk": {
-      "command": "sahmk-mcp",
-      "env": {
-        "SAHMK_API_KEY": "your_api_key",
-        "SAHMK_BASE_URL": "https://app.sahmk.sa/api/v1"
       }
     }
   }
@@ -178,23 +144,22 @@ sahmk-mcp
 - `get_quote.symbol` *(legacy alias)*: accepted for backward compatibility.
 - `get_quotes.identifiers` *(preferred)*: maximum 50 identifiers per request.
 - `get_quotes.symbols` *(legacy alias)*: accepted for backward compatibility.
-- `get_financials.symbol`: prefers exact exchange symbol; MCP attempts SDK-backed identifier resolution for names/aliases when possible.
+- `get_financials.symbol`: prefers exact exchange symbol; a name or alias is resolved when possible.
 - `get_financials.period` and `get_financials.statement_period`: if both are provided, `period` takes precedence.
-- `get_financials` supports optional passthrough params: `type`, `period`, `statement_period`, `history`, `metrics`, `result`, and `include_partial`.
-- `get_financials` response is statement-block focused and does not include `meta`.
-- `get_ratios.symbol`: prefers exact exchange symbol; MCP attempts SDK-backed identifier resolution for names/aliases when possible.
+- `get_financials` optional parameters: `type`, `period`, `statement_period`, `history`, `metrics`, `result`, and `include_partial`.
+- `get_financials` returns the statement blocks and no `meta`.
+- `get_ratios.symbol`: prefers exact exchange symbol; a name or alias is resolved when possible.
 - `get_ratios.history`: defaults to `latest`.
 - `get_ratios.period`: defaults to `annual`.
 - `get_ratios.metrics`: defaults to `core`.
-- `compare_symbols.symbols`: list of symbols (preferred) or comma-separated string; MCP attempts SDK-backed identifier resolution for names/aliases when possible.
+- `compare_symbols.symbols`: list of symbols (preferred) or comma-separated string; names and aliases are resolved when possible.
 - `compare_symbols.metrics`: defaults to `core`.
-- `get_ratios` and `compare_symbols` include minimal `meta` only: `period`, `metrics`, `warnings`.
-- Analytics tools do not expose backend/internal fields such as `applied_profile`, `plan`, or source diagnostics.
-- `get_dividends.symbol`: prefers exact exchange symbol; MCP attempts SDK-backed identifier resolution for names/aliases when possible.
-- `get_depth.symbol`: prefers exact exchange symbol; MCP attempts SDK-backed identifier resolution for names/aliases when possible.
-- `get_depth.levels`: optional integer from 1 to 20 (backend default is typically 5; entitlement may cap below the request).
-- `get_trades.symbol`: prefers exact exchange symbol; MCP attempts SDK-backed identifier resolution for names/aliases when possible.
-- `get_trades.limit`: optional integer from 1 to 200 (backend default is typically 50).
+- `get_ratios` and `compare_symbols` return a short `meta`: `period`, `metrics`, `warnings`.
+- `get_dividends.symbol`: prefers exact exchange symbol; a name or alias is resolved when possible.
+- `get_depth.symbol`: prefers exact exchange symbol; a name or alias is resolved when possible.
+- `get_depth.levels`: optional integer from 1 to 20 (default 5; your entitlement may cap below the request).
+- `get_trades.symbol`: prefers exact exchange symbol; a name or alias is resolved when possible.
+- `get_trades.limit`: optional integer from 1 to 200 (default 50).
 - `get_trades.date`: optional `YYYY-MM-DD` (Asia/Riyadh). Reads one session from the recent tape (about three days) in receive order and adds a `page` object. Without it, prints are newest first.
 - `get_trades.after_seq`: optional non-negative integer; only prints with a greater `trade_seq`. Requires `date`. A filter, not a cursor.
 - `get_trades.cursor`: optional `page.next_cursor` from the previous page. Requires `date`. Follow it while `page.has_more` is true.
@@ -202,7 +167,7 @@ sahmk-mcp
 - `get_events.symbol`: optional exact exchange symbol filter; omit for market-wide recent events.
 - `get_events.limit`: optional integer from 1 to 100.
 - `get_events.events[].source`: the official announcement the event was built from, `{"name": "Saudi Exchange" | "Capital Market Authority", "url": ...}`, or `null` when there is none.
-- `get_historical.symbol`: prefers exact exchange symbol; MCP attempts SDK-backed identifier resolution for names/aliases when possible.
+- `get_historical.symbol`: prefers exact exchange symbol; a name or alias is resolved when possible.
 - `companies_list.market`: `TASI` or `NOMU` (`NOMUC` alias is accepted and normalized).
 - `companies_list.limit`: integer greater than 0.
 - `companies_list.offset`: integer greater than or equal to 0.
@@ -237,7 +202,7 @@ sahmk-mcp
 - One session, first page: `get_trades(symbol="2222", date="2026-11-22", limit=200)`
 - Next page: `get_trades(symbol="2222", date="2026-11-22", cursor="<page.next_cursor>")`
 - Prints after a known sequence: `get_trades(symbol="2222", date="2026-11-22", after_seq=204505)`
-- Trades event side is additive and optional: each `events[]` item may include `side` = `buy`, `sell`, or `null`.
+- Each trades `events[]` item may carry `side`: `buy`, `sell`, or `null`.
 - Recent market events: `get_events(limit=10)`
 - Events for one symbol: `get_events(symbol="1120", limit=5)`
 - Historical by exact symbol: `get_historical(symbol="1120", interval="1d")`
@@ -295,31 +260,9 @@ Note: `get_financials` and `get_dividends` require Sahmk API access on Starter o
 Note: `get_depth` is entitlement-gated — [request access](https://www.sahmk.sa/developers/dashboard/realtime-access). `get_trades` and `get_events` require Pro+. If unavailable for the current key, the MCP surfaces the API error.
 Note: historical intervals are plan-gated. Starter gets `1d`/`1w`/`1mo`; Pro adds `15min`/`30min`/`60min`; Business adds `5min`; `1min` is Enterprise where enabled. Intraday date windows are limited by plan. A valid interval outside the plan, or a range past its window, returns `403 PLAN_LIMIT`. If unavailable for the current key, the MCP surfaces the API error (for example `403 PLAN_LIMIT`).
 
-## Release Notes
+## Changelog
 
-- `0.14.1`: `get_financials` description covers the full statement lines, `statement_template`, and the sign rules. No code change; the lines come from the API.
-- `0.14.0`: `get_events` events carry `source`, the official Saudi Exchange or CMA announcement, or `null`. Requires `sahmk>=0.22.0`.
-- `0.13.2`: `companies_list` describes accumulated-loss status from the Saudi Exchange list and company disclosures.
-- `0.13.1`: `get_historical.adjustment` describes `capital` and `none` by what they mean.
-- `0.13.0`: require `sahmk>=0.21.0`; `get_historical` documents the response's `adjustment` field, the 422, and that cash dividends are not removed.
-- `0.12.0`: require `sahmk>=0.20.0`; `companies_list.accumulated_losses` accepts `not_applicable` (ETFs, closed-end funds, Sukuk); `get_historical` documents Saudi trading weeks for `1w`.
-- `0.11.0`: require `sahmk>=0.19.0`; `companies_list` adds `accumulated_losses` (status or band filter), and rows carry `screening.accumulated_losses`.
-- `0.10.0`: require `sahmk>=0.18.0`; `get_historical` adds `adjustment` (`capital` default, or `none` for prices as traded).
-- `0.9.0`: require `sahmk>=0.17.0`; `get_historical` accepts the canonical intervals (`1min`, `5min`, `15min`, `30min`, `60min`, `1d`, `1w`, `1mo`) plus legacy aliases; `get_trades` adds `date`, `after_seq`, and `cursor` for session recovery and returns `trade_seq` and `page`; add the nine portfolio tools available on the hosted server.
-- `0.8.1`: bump minimum `sahmk` SDK requirement to `0.16.0`.
-- `0.8.0`: add optional `side` to `get_trades` events (`buy`/`sell`/`null`) with backward-compatible output for payloads that omit it.
-- `0.7.0`: default public Developer API host → `api.sahmk.sa` (require `sahmk>=0.15.0`); `app.sahmk.sa` still supported via `SAHMK_BASE_URL`.
-- `0.6.0`: require `sahmk>=0.14.0`; add `get_trades` for recent live trade prints (Pro+).
-- `0.5.1`: document market-depth entitlement request link in the README.
-- `0.5.0`: require `sahmk>=0.13.0`; add `get_depth` (order-book ladder) and `get_events` (AI event summaries, Pro+).
-- `0.4.7`: remove `include_quality` from public `get_financials` tool contract, normalize equivalent Arabic-Indic/ASCII digit inputs before identifier conflict checks, and improve Glama form UX with enum selectors for stable ratio/period options.
-- `0.4.6`: add SDK-backed identifier fallback for `get_company` and symbol-first tools (`get_financials`, `get_ratios`, `compare_symbols`, `get_dividends`, `get_historical`) when name/alias inputs fail direct symbol lookup.
-- `0.4.5`: align to `sahmk>=0.11.0`; extend `get_historical.interval` support to `30m`/`60m`; document intraday plan-gating behavior.
-- `0.4.4`: docs: clarify official distribution channels (GitHub + PyPI only)
-- `0.4.3`: Align MCP output contract: no financials `meta`; analytics `meta` is limited to `period`, `metrics`, and `warnings`.
-- `0.4.2`: Add SDK method-name compatibility fallback for analytics (`get_ratios`/`ratios`, `compare_symbols`/`compare`).
-- `0.4.1`: Require `sahmk>=0.9.1` in package dependency and runtime version guard.
-- `0.4.0`: Add analytics ratios and compare tools; enhance financials optional parameters.
+See [CHANGELOG.md](https://github.com/sahmk-sa/sahmk-mcp/blob/main/CHANGELOG.md).
 
 ## License
 
