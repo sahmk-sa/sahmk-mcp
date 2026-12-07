@@ -4,6 +4,11 @@ All notable changes to the `sahmk-mcp` server are documented in this file.
 
 ## Unreleased
 
+## 1.0.0
+
+First stable release. From 1.0 tool names and inputs follow semantic versioning: breaking
+changes only arrive in a new major version.
+
 - Every tool carries a display title and read-only, idempotent and destructive hints, the same as the hosted server. Before, only the portfolio tools did.
 - README covers the hosted server at `https://mcp.sahmk.sa/mcp` and when to use it.
 - Tool descriptions state defaults and accepted values directly.
