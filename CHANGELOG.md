@@ -4,7 +4,10 @@ All notable changes to the `sahmk-mcp` server are documented in this file.
 
 ## Unreleased
 
-- `get_dividends` takes `limit` and `offset` and returns `total` and `has_more`, to page through histories longer than 50 rows. Paging needs the `sahmk` SDK release that adds `dividends(offset=...)`.
+## 1.1.0
+
+- `get_dividends` takes `limit` and `offset` and returns `total` and `has_more`, to page through histories longer than 50 rows.
+- Requires `sahmk` 1.1.0 or later.
 
 ## 1.0.0
 

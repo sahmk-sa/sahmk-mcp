@@ -1041,10 +1041,7 @@ def _fetch_dividends(client: SahmkClient, symbol: str, limit: Optional[int], off
         return client.dividends(symbol)
     if offset is None:
         return client.dividends(symbol, limit=limit)
-    # dividends(offset=...) arrives in the next sahmk release; until the
-    # dependency floor moves to it, the installed SDK may not declare it.
-    dividends: Any = client.dividends
-    return dividends(symbol, limit=limit, offset=offset)
+    return client.dividends(symbol, limit=limit, offset=offset)
 
 
 @mcp.tool(annotations=_tool_annotations("Get Dividends"))
