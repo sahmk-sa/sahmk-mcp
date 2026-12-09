@@ -156,6 +156,7 @@ sahmk-mcp
 - `compare_symbols.metrics`: defaults to `core`.
 - `get_ratios` and `compare_symbols` return a short `meta`: `period`, `metrics`, `warnings`.
 - `get_dividends.symbol`: prefers exact exchange symbol; a name or alias is resolved when possible.
+- `get_dividends.limit` / `get_dividends.offset`: history is newest announcement first, up to 50 rows a page. The response's `total` and `has_more` say whether another page follows at `offset + limit`.
 - `get_depth.symbol`: prefers exact exchange symbol; a name or alias is resolved when possible.
 - `get_depth.levels`: optional integer from 1 to 20 (default 5; your entitlement may cap below the request).
 - `get_trades.symbol`: prefers exact exchange symbol; a name or alias is resolved when possible.

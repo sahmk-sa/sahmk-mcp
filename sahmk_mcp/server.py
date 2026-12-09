@@ -512,6 +512,8 @@ def _normalize_dividends_response(raw: dict) -> dict:
     normalized.setdefault("payments_last_year", None)
     normalized.setdefault("upcoming", [])
     normalized.setdefault("history", [])
+    normalized.setdefault("total", None)
+    normalized.setdefault("has_more", None)
     return normalized
 
 
@@ -1042,14 +1044,23 @@ def get_dividends(
         "If a previous tool result included resolved_instrument.symbol, reuse that symbol. "
         "Example: '1120'.",
     ],
+    limit: Annotated[
+        Optional[int],
+        "Optional history rows per page, 1-50. Default is 10.",
+    ] = None,
+    offset: Annotated[
+        Optional[int],
+        "Optional history rows to skip, newest first. Next page: offset + limit while has_more is true.",
+    ] = None,
 ) -> dict:
     """Get company dividend history and yield data.
     Use this when the user asks for dividends or payout history.
     Requires exact exchange symbol."""
     normalized_symbol = _normalize_symbol_input(symbol)
     client = _get_client()
+    paging = {key: value for key, value in (("limit", limit), ("offset", offset)) if value is not None}
     try:
-        raw = client.dividends(normalized_symbol).raw
+        raw = client.dividends(normalized_symbol, **paging).raw
     except SahmkError as error:
         try:
             _raise_if_ambiguous_identifier(error, normalized_symbol)
@@ -1058,7 +1069,7 @@ def get_dividends(
                 client, normalized_symbol, error
             )
             if resolved_symbol and resolved_symbol != normalized_symbol:
-                raw = _to_raw_response(client.dividends(resolved_symbol))
+                raw = _to_raw_response(client.dividends(resolved_symbol, **paging))
             else:
                 raise error
     return _normalize_dividends_response(raw)

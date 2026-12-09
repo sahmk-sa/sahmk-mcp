@@ -1050,6 +1050,19 @@ class TestNewCuratedTools(unittest.TestCase):
         client.dividends.assert_called_once_with("1120")
 
     @patch("sahmk_mcp.server._get_client")
+    def test_get_dividends_pages_with_limit_and_offset(self, mock_get_client):
+        client = MagicMock()
+        client.dividends.return_value.raw = {
+            "symbol": "7010", "history": [], "total": 92, "offset": 50, "has_more": False,
+        }
+        mock_get_client.return_value = client
+
+        result = server.get_dividends(symbol="7010", limit=50, offset=50)
+
+        client.dividends.assert_called_once_with("7010", limit=50, offset=50)
+        self.assertEqual((result["total"], result["has_more"]), (92, False))
+
+    @patch("sahmk_mcp.server._get_client")
     def test_get_dividends_falls_back_to_identifier_resolution(self, mock_get_client):
         client = MagicMock()
 
