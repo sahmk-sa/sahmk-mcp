@@ -1036,6 +1036,17 @@ def compare_symbols(
     return _normalize_compare_response(raw)
 
 
+def _fetch_dividends(client: SahmkClient, symbol: str, limit: Optional[int], offset: Optional[int]):
+    if limit is None and offset is None:
+        return client.dividends(symbol)
+    if offset is None:
+        return client.dividends(symbol, limit=limit)
+    # dividends(offset=...) arrives in the next sahmk release; until the
+    # dependency floor moves to it, the installed SDK may not declare it.
+    dividends: Any = client.dividends
+    return dividends(symbol, limit=limit, offset=offset)
+
+
 @mcp.tool(annotations=_tool_annotations("Get Dividends"))
 def get_dividends(
     symbol: Annotated[
@@ -1058,9 +1069,8 @@ def get_dividends(
     Requires exact exchange symbol."""
     normalized_symbol = _normalize_symbol_input(symbol)
     client = _get_client()
-    paging = {key: value for key, value in (("limit", limit), ("offset", offset)) if value is not None}
     try:
-        raw = client.dividends(normalized_symbol, **paging).raw
+        raw = _fetch_dividends(client, normalized_symbol, limit, offset).raw
     except SahmkError as error:
         try:
             _raise_if_ambiguous_identifier(error, normalized_symbol)
@@ -1069,7 +1079,7 @@ def get_dividends(
                 client, normalized_symbol, error
             )
             if resolved_symbol and resolved_symbol != normalized_symbol:
-                raw = _to_raw_response(client.dividends(resolved_symbol, **paging))
+                raw = _to_raw_response(_fetch_dividends(client, resolved_symbol, limit, offset))
             else:
                 raise error
     return _normalize_dividends_response(raw)
