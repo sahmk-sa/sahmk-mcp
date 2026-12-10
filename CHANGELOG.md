@@ -4,6 +4,11 @@ All notable changes to the `sahmk-mcp` server are documented in this file.
 
 ## Unreleased
 
+## 1.2.0
+
+- `get_quote`, `get_quotes`, `get_market_summary`, `get_market_movers`, `get_sectors`, `get_company` and `get_historical` take an optional `data_mode` (`realtime` or `delayed`). `delayed` returns 15-minute delayed prices on any plan; on `get_historical` it applies to intraday intervals and returns only bars that closed at least 15 minutes ago.
+- Requires `sahmk` 1.2.0 or later.
+
 ## 1.1.0
 
 - `get_dividends` takes `limit` and `offset` and returns `total` and `has_more`, to page through histories longer than 50 rows.

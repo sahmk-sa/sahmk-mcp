@@ -1120,6 +1120,39 @@ class TestNewCuratedTools(unittest.TestCase):
         )
 
     @patch("sahmk_mcp.server._get_client")
+    def test_price_tools_pass_data_mode_only_when_given(self, mock_get_client):
+        client = MagicMock()
+        client.quote.return_value.raw = {"symbol": "2222"}
+        client.company.return_value.raw = {"symbol": "2222"}
+        client.historical.return_value.raw = {"symbol": "2222", "data": []}
+        client.market_summary.return_value.raw = {}
+        client.sectors.return_value.raw = {"sectors": []}
+        client.gainers.return_value.raw = {"gainers": []}
+        mock_get_client.return_value = client
+
+        server.get_quote(identifier="2222", data_mode="Delayed")
+        server.get_company(identifier="2222", data_mode="delayed")
+        server.get_historical(symbol="2222", interval="30min", data_mode="delayed")
+        server.get_market_summary(data_mode="delayed")
+        server.get_sectors(data_mode="delayed")
+        server.get_market_movers(type="gainers", data_mode="delayed")
+        server.get_company(identifier="2222")
+
+        client.quote.assert_called_once_with("2222", data_mode="delayed")
+        self.assertEqual(
+            client.company.call_args_list[0].kwargs, {"data_mode": "delayed"}
+        )
+        self.assertEqual(client.company.call_args_list[1].kwargs, {})
+        self.assertEqual(client.historical.call_args.kwargs["data_mode"], "delayed")
+        client.market_summary.assert_called_once_with(index=None, data_mode="delayed")
+        client.sectors.assert_called_once_with(index=None, data_mode="delayed")
+        client.gainers.assert_called_once_with(limit=None, index=None, data_mode="delayed")
+
+    def test_invalid_data_mode_is_rejected(self):
+        with self.assertRaises(ValueError):
+            server.get_company(identifier="2222", data_mode="live")
+
+    @patch("sahmk_mcp.server._get_client")
     def test_get_historical_passes_adjustment_only_when_given(self, mock_get_client):
         client = MagicMock()
         client.historical.return_value.raw = {"symbol": "9607", "data": []}

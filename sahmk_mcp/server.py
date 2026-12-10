@@ -132,6 +132,16 @@ def _normalize_market(value: str | None, name: str = "market") -> str | None:
     return normalized
 
 
+def _data_mode_kwargs(data_mode: Optional[str]) -> dict:
+    """data_mode as SDK kwargs, sent only when asked."""
+    if data_mode is None:
+        return {}
+    value = str(data_mode).strip().lower()
+    if value not in ("realtime", "delayed"):
+        raise ValueError("Invalid data_mode: must be 'realtime' or 'delayed'.")
+    return {"data_mode": value}
+
+
 def _validate_limit_offset(limit: int, offset: int) -> None:
     if not isinstance(limit, int) or limit <= 0:
         raise ValueError(f"Invalid limit: '{limit}'. Must be a positive integer.")
@@ -361,7 +371,9 @@ def _merge_recovered_batch_quotes(
     return merged
 
 
-def _recover_unresolved_batch_quotes(client: SahmkClient, identifiers: list[str], raw: dict) -> dict:
+def _recover_unresolved_batch_quotes(
+    client: SahmkClient, identifiers: list[str], raw: dict, **quote_kwargs
+) -> dict:
     not_found_inputs = _extract_not_found_inputs(raw)
     if not not_found_inputs:
         return raw
@@ -373,7 +385,7 @@ def _recover_unresolved_batch_quotes(client: SahmkClient, identifiers: list[str]
         if _is_numeric_identifier(value):
             continue
         try:
-            resolved = client.quote(value).raw
+            resolved = client.quote(value, **quote_kwargs).raw
             if isinstance(resolved, dict):
                 recovered_quotes.append(resolved)
                 recovered_inputs.add(value)
@@ -706,13 +718,19 @@ def get_quote(
         Optional[str],
         "Legacy alias for identifier. Prefer 'identifier'.",
     ] = None,
+    data_mode: Annotated[
+        Optional[str],
+        "Optional 'realtime' or 'delayed'. 'delayed' returns 15-minute delayed prices on any plan; "
+        "'realtime' needs a realtime plan. Omit for the plan default.",
+    ] = None,
 ) -> dict:
     """Get a real-time quote for a Saudi stock.
     Use this when the user asks for the current price, change, bid/ask, or trading activity of one stock."""
+    mode_kwargs = _data_mode_kwargs(data_mode)
     normalized_identifier = _resolve_single_identifier(identifier, symbol)
     client = _get_client()
     try:
-        return client.quote(normalized_identifier).raw
+        return client.quote(normalized_identifier, **mode_kwargs).raw
     except SahmkError as error:
         try:
             _raise_if_ambiguous_identifier(error, normalized_identifier)
@@ -723,7 +741,7 @@ def get_quote(
                 normalized_identifier
             ):
                 try:
-                    batch_raw = client.quotes([normalized_identifier]).raw
+                    batch_raw = client.quotes([normalized_identifier], **mode_kwargs).raw
                     first = _extract_first_quote(batch_raw)
                     if first is not None:
                         return first
@@ -743,15 +761,23 @@ def get_quotes(
         Optional[list[str]],
         "Legacy alias for identifiers. Prefer 'identifiers'.",
     ] = None,
+    data_mode: Annotated[
+        Optional[str],
+        "Optional 'realtime' or 'delayed'. 'delayed' returns 15-minute delayed prices on any plan; "
+        "'realtime' needs a realtime plan. Omit for the plan default.",
+    ] = None,
 ) -> dict:
     """Get real-time quotes for multiple Saudi stocks in one call.
     Use this when the user wants to compare several stocks or asks for prices of more than one symbol."""
+    mode_kwargs = _data_mode_kwargs(data_mode)
     normalized_identifiers = _resolve_batch_identifiers(identifiers, symbols)
     client = _get_client()
     try:
-        raw = client.quotes(normalized_identifiers).raw
+        raw = client.quotes(normalized_identifiers, **mode_kwargs).raw
         if isinstance(raw, dict):
-            return _recover_unresolved_batch_quotes(client, normalized_identifiers, raw)
+            return _recover_unresolved_batch_quotes(
+                client, normalized_identifiers, raw, **mode_kwargs
+            )
         return raw
     except SahmkError as error:
         joined = ", ".join(normalized_identifiers)
@@ -764,12 +790,17 @@ def get_market_summary(
         Optional[str],
         "Optional market index: 'TASI' or 'NOMU' (alias 'NOMUC' is accepted and normalized).",
     ] = None,
+    data_mode: Annotated[
+        Optional[str],
+        "Optional 'realtime' or 'delayed'. 'delayed' returns 15-minute delayed prices on any plan; "
+        "'realtime' needs a realtime plan. Omit for the plan default.",
+    ] = None,
 ) -> dict:
     """Get the current Saudi market summary including TASI index level, change, market direction, and advancing/declining stock counts.
     Use this for questions about the overall market today."""
     normalized_index = _normalize_market(index, name="index")
     client = _get_client()
-    return client.market_summary(index=normalized_index).raw
+    return client.market_summary(index=normalized_index, **_data_mode_kwargs(data_mode)).raw
 
 
 @mcp.tool(annotations=_tool_annotations("Get Market Movers"))
@@ -785,6 +816,11 @@ def get_market_movers(
     index: Annotated[
         Optional[str],
         "Optional market index: 'TASI' or 'NOMU' (alias 'NOMUC' is accepted and normalized).",
+    ] = None,
+    data_mode: Annotated[
+        Optional[str],
+        "Optional 'realtime' or 'delayed'. 'delayed' returns 15-minute delayed prices on any plan; "
+        "'realtime' needs a realtime plan. Omit for the plan default.",
     ] = None,
 ) -> dict:
     """Get market movers in one curated endpoint.
@@ -805,11 +841,12 @@ def get_market_movers(
             f"Invalid limit: '{limit}'. Must be between 1 and 50."
         )
 
+    mode_kwargs = _data_mode_kwargs(data_mode)
     normalized_index = _normalize_market(index, name="index")
     client = _get_client()
     method_name = mover_handlers[type]
     mover_method = getattr(client, method_name)
-    raw = mover_method(limit=limit, index=normalized_index).raw
+    raw = mover_method(limit=limit, index=normalized_index, **mode_kwargs).raw
     return _normalize_market_movers_response(type, raw)
 
 
@@ -819,13 +856,18 @@ def get_sectors(
         Optional[str],
         "Optional market index: 'TASI' or 'NOMU' (alias 'NOMUC' is accepted and normalized).",
     ] = None,
+    data_mode: Annotated[
+        Optional[str],
+        "Optional 'realtime' or 'delayed'. 'delayed' returns 15-minute delayed prices on any plan; "
+        "'realtime' needs a realtime plan. Omit for the plan default.",
+    ] = None,
 ) -> dict:
     """Get sector performance for the Saudi market.
     Use this when the user asks for sector-level market moves or a sector snapshot.
     Returns a stable schema: index, count, items."""
     normalized_index = _normalize_market(index, name="index")
     client = _get_client()
-    raw = client.sectors(index=normalized_index).raw
+    raw = client.sectors(index=normalized_index, **_data_mode_kwargs(data_mode)).raw
     return _normalize_sectors_response(raw)
 
 
@@ -835,13 +877,19 @@ def get_company(
         str,
         "Stock identifier (symbol, Arabic/English name, or alias), e.g. '2222', 'أرامكو'.",
     ],
+    data_mode: Annotated[
+        Optional[str],
+        "Optional 'realtime' or 'delayed'. Sets the source of current_price; the plan's "
+        "sections stay the same. Omit for the plan default.",
+    ] = None,
 ) -> dict:
     """Get a company profile for a Saudi stock, including sector, industry, fundamentals, valuation, technical indicators, and analyst consensus.
     Use this when the user asks about a company's profile, key metrics, or detailed information."""
+    mode_kwargs = _data_mode_kwargs(data_mode)
     normalized_identifier = _normalize_symbol_input(identifier, field_name="identifier")
     client = _get_client()
     try:
-        return client.company(normalized_identifier).raw
+        return client.company(normalized_identifier, **mode_kwargs).raw
     except SahmkError as error:
         try:
             _raise_if_ambiguous_identifier(error, normalized_identifier)
@@ -852,7 +900,7 @@ def get_company(
                 client, normalized_identifier, error
             )
             if resolved_symbol and resolved_symbol != normalized_identifier:
-                return _to_raw_response(client.company(resolved_symbol))
+                return _to_raw_response(client.company(resolved_symbol, **mode_kwargs))
             raise error
 
 
@@ -1253,6 +1301,11 @@ def get_historical(
         "prices were returned. A symbol without unadjusted prices returns HTTP 422 "
         "UNADJUSTED_UNAVAILABLE.",
     ] = None,
+    data_mode: Annotated[
+        Optional[str],
+        "Optional 'realtime' or 'delayed', intraday intervals only. 'delayed' returns only bars "
+        "that closed at least 15 minutes ago.",
+    ] = None,
 ) -> dict:
     """Get historical OHLCV price data for a Saudi stock over a date range.
     Use this when the user asks for past prices, price trends, or chart-style historical data."""
@@ -1270,6 +1323,7 @@ def get_historical(
     if adjustment is not None:
         # Only sent when asked, so older sahmk SDKs keep working.
         historical_kwargs["adjustment"] = adjustment
+    historical_kwargs.update(_data_mode_kwargs(data_mode))
     normalized_symbol = _normalize_symbol_input(symbol)
     client = _get_client()
     try:
