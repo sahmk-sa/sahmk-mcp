@@ -4,6 +4,10 @@ All notable changes to the `sahmk-mcp` server are documented in this file.
 
 ## Unreleased
 
+- `companies_list` takes `include_inactive` (Starter and above) to also list delisted and transferred symbols, and every result carries `listing_date`, `market_listing_date`, `delisted_on`, `inactive_reason` and `related_symbols`.
+- `get_company` documents the same listing fields, which every plan gets.
+- Requires `sahmk` 1.3.0 or later (`companies(include_inactive=...)`).
+
 ## 1.2.0
 
 - `get_quote`, `get_quotes`, `get_market_summary`, `get_market_movers`, `get_sectors`, `get_company` and `get_historical` take an optional `data_mode` (`realtime` or `delayed`). `delayed` returns 15-minute delayed prices on any plan; on `get_historical` it applies to intraday intervals and returns only bars that closed at least 15 minutes ago.

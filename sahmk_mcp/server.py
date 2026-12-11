@@ -884,7 +884,12 @@ def get_company(
     ] = None,
 ) -> dict:
     """Get a company profile for a Saudi stock, including sector, industry, fundamentals, valuation, technical indicators, and analyst consensus.
-    Use this when the user asks about a company's profile, key metrics, or detailed information."""
+    Use this when the user asks about a company's profile, key metrics, or detailed information.
+    Every plan also gets the listing fields: listing_status, listing_date (first session on the
+    exchange, through a market transfer), market_listing_date, delisted_on, inactive_reason
+    ('transferred', 'merged' or 'delisted') and related_symbols. A company that moved from Nomu
+    to the Main Market lists its old symbol as TRANSFERRED_FROM; its history is served under the
+    new symbol too."""
     mode_kwargs = _data_mode_kwargs(data_mode)
     normalized_identifier = _normalize_symbol_input(identifier, field_name="identifier")
     client = _get_client()
@@ -1370,6 +1375,11 @@ def companies_list(
         "Optional accumulated-loss filter: 'flagged', 'not_flagged', 'unknown', "
         "'not_applicable', or an Exchange band '20_35', '35_50', '50_plus' (percent of capital).",
     ] = None,
+    include_inactive: Annotated[
+        bool,
+        "Also list delisted and transferred symbols (status 'delisted'), to rebuild a past "
+        "universe for a backtest. Starter and above.",
+    ] = False,
 ) -> dict:
     """Discover listed companies and symbols.
     Use this first to find/validate symbols before quote/company calls.
@@ -1377,7 +1387,10 @@ def companies_list(
     and above add percent_of_capital, as_of and source), from the Saudi Exchange
     list of companies with accumulated losses and company disclosures. A company
     not on the list is 'not_flagged'; 'unknown' means neither source covers it.
-    ETFs, closed-end funds and Sukuk are 'not_applicable'."""
+    ETFs, closed-end funds and Sukuk are 'not_applicable'.
+    Each result also has listing_date, market_listing_date, delisted_on,
+    inactive_reason and related_symbols (other symbols of the same company, such as
+    the old Nomu symbol of a company that moved to the Main Market)."""
     _validate_limit_offset(limit=limit, offset=offset)
     normalized_market = _normalize_market(market, name="market")
     kwargs = {}
@@ -1388,6 +1401,8 @@ def companies_list(
                 "Invalid accumulated_losses. Use one of: " + ", ".join(_ACCUMULATED_LOSSES_FILTERS)
             )
         kwargs["accumulated_losses"] = value
+    if include_inactive:
+        kwargs["include_inactive"] = True
     client = _get_client()
     return _to_raw_response(
         client.companies(

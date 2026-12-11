@@ -22,7 +22,7 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 dependencies = [
-    "sahmk>=1.2.0",
+    "sahmk>=1.3.0",
     "fastmcp>=2.0.0",
 ]
 
