@@ -1393,7 +1393,7 @@ def companies_list(
     the old Nomu symbol of a company that moved to the Main Market)."""
     _validate_limit_offset(limit=limit, offset=offset)
     normalized_market = _normalize_market(market, name="market")
-    kwargs = {}
+    kwargs: dict[str, Any] = {}
     if accumulated_losses is not None:
         value = str(accumulated_losses).strip().lower()
         if value not in _ACCUMULATED_LOSSES_FILTERS:
