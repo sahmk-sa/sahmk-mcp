@@ -10,7 +10,7 @@ from sahmk import SahmkClient, SahmkError
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # Keep in step with the sahmk requirement in pyproject.toml.
-_MIN_SAHMK_VERSION = (0, 22, 0)
+_MIN_SAHMK_VERSION = (1, 3, 0)
 # Default REST base URL. Override with SAHMK_BASE_URL.
 _DEFAULT_BASE_URL = "https://api.sahmk.sa/api/v1"
 # Canonical intervals first, then legacy aliases the API still accepts.

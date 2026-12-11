@@ -84,7 +84,7 @@ Optional: `SAHMK_BASE_URL` overrides the REST base URL. The default is `https://
 pip install sahmk-mcp
 ```
 
-Python 3.10 or newer. Installs the [`sahmk`](https://github.com/sahmk-sa/sahmk-python) SDK (`>=1.2.0`) and `fastmcp`.
+Python 3.10 or newer. Installs the [`sahmk`](https://github.com/sahmk-sa/sahmk-python) SDK (`>=1.3.0`) and `fastmcp`.
 
 ## Security
 

@@ -4,6 +4,8 @@ All notable changes to the `sahmk-mcp` server are documented in this file.
 
 ## Unreleased
 
+## 1.3.0
+
 - `companies_list` takes `include_inactive` (Starter and above) to also list delisted and transferred symbols, and every result carries `listing_date`, `market_listing_date`, `delisted_on`, `inactive_reason` and `related_symbols`.
 - `get_company` documents the same listing fields, which every plan gets.
 - Requires `sahmk` 1.3.0 or later (`companies(include_inactive=...)`).
