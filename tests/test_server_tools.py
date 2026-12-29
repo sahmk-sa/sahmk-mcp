@@ -191,14 +191,14 @@ class TestNewCuratedTools(unittest.TestCase):
         self.assertEqual(result, expected)
 
     def test_ensure_sahmk_min_version_allows_supported_version(self):
-        with patch("sahmk.__version__", "1.3.0"):
+        with patch("sahmk.__version__", "1.4.0"):
             server._ensure_sahmk_min_version()
 
     def test_ensure_sahmk_min_version_blocks_old_version(self):
         with patch("sahmk.__version__", "1.2.1"):
             with self.assertRaisesRegex(
                 SahmkError,
-                r"sahmk>=1\.3\.0 is required for MCP-SDK compatibility",
+                r"sahmk>=1\.4\.0 is required for MCP-SDK compatibility",
             ):
                 server._ensure_sahmk_min_version()
 
@@ -1177,6 +1177,72 @@ class TestNewCuratedTools(unittest.TestCase):
         client.historical.assert_called_with("9607", from_date=None, to_date=None, interval=None)
         with self.assertRaises(ValueError):
             server.get_historical(symbol="9607", adjustment="split")
+
+    @patch("sahmk_mcp.server._get_client")
+    def test_get_historical_says_when_the_latest_bars_are_missing(self, mock_get_client):
+        client = MagicMock()
+        raw = {
+            "symbol": "1120",
+            "interval": "1d",
+            "to": "2026-12-28",
+            "data": [{"date": "2024-01-01"}, {"date": "2024-01-02"}],
+            "total": 12,
+            "offset": 4,
+            "has_more": True,
+        }
+        client.historical.return_value.raw = raw
+        mock_get_client.return_value = client
+
+        result = server.get_historical(symbol="1120", limit=2, offset=4)
+
+        client.historical.assert_called_once_with(
+            "1120", from_date=None, to_date=None, interval=None, limit=2, offset=4
+        )
+        self.assertEqual(next(iter(result)), "note")
+        self.assertIn("these 2 bars stop at 2024-01-02. 6 later bars, up to 2026-12-28", result["note"])
+        self.assertIn("offset=6", result["note"])
+        self.assertIn("interval=1w", result["note"])
+        self.assertEqual(result["data"], raw["data"])
+
+        client.historical.return_value.raw = {**raw, "has_more": False}
+        self.assertNotIn("note", server.get_historical(symbol="1120"))
+
+    def test_get_historical_rejects_bad_paging(self):
+        for kwargs in ({"limit": 0}, {"limit": 2001}, {"offset": -1}, {"offset": True}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                server.get_historical(symbol="1120", **kwargs)
+
+    @patch("sahmk_mcp.server._get_client")
+    def test_get_corporate_actions(self, mock_get_client):
+        client = MagicMock()
+        client.corporate_actions.return_value.raw = {"symbol": "1010", "actions": []}
+        mock_get_client.return_value = client
+
+        self.assertEqual(server.get_corporate_actions(symbol="١٠١٠")["symbol"], "1010")
+        client.corporate_actions.assert_called_with("1010")
+        server.get_corporate_actions(symbol="1010", action_type="BONUS_ISSUE")
+        client.corporate_actions.assert_called_with("1010", type="BONUS_ISSUE")
+
+    @patch("sahmk_mcp.server._get_client")
+    def test_get_corporate_actions_falls_back_to_identifier_resolution(self, mock_get_client):
+        client = MagicMock()
+        found = MagicMock()
+        found.raw = {"symbol": "2222", "actions": []}
+        client.corporate_actions.side_effect = [
+            SahmkError(
+                "Stock symbol 'أرامكو' not found.", status_code=404, error_code="INVALID_SYMBOL"
+            ),
+            found,
+        ]
+        client.quotes.return_value.raw = {
+            "quotes": [{"symbol": "2222"}],
+            "count": 1,
+            "resolution": {"requested_count": 1, "resolved_count": 1, "ambiguous": [], "not_found": []},
+        }
+        mock_get_client.return_value = client
+
+        self.assertEqual(server.get_corporate_actions(symbol="أرامكو")["symbol"], "2222")
+        client.corporate_actions.assert_called_with("2222")
 
     @patch("sahmk_mcp.server._get_client")
     def test_get_historical_falls_back_to_identifier_resolution(self, mock_get_client):

@@ -10,7 +10,7 @@ from sahmk import SahmkClient, SahmkError
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # Keep in step with the sahmk requirement in pyproject.toml.
-_MIN_SAHMK_VERSION = (1, 3, 0)
+_MIN_SAHMK_VERSION = (1, 4, 0)
 # Default REST base URL. Override with SAHMK_BASE_URL.
 _DEFAULT_BASE_URL = "https://api.sahmk.sa/api/v1"
 # Canonical intervals first, then legacy aliases the API still accepts.
@@ -37,12 +37,14 @@ mcp = FastMCP(
         "get_sectors for sector performance, get_company for company details, get_financials and get_dividends for fundamentals, "
         "get_depth for order-book depth (bid/ask ladder), get_trades for recent live trade prints (Pro+), "
         "get_events for AI stock event summaries (Pro+), "
+        "get_corporate_actions for completed bonus issues and share splits, "
         "and get_historical for past price data. "
         "Portfolio tools (get_portfolios, get_portfolio, get_portfolio_summary, get_portfolio_performance, "
         "get_portfolio_transactions, create_portfolio, create_portfolio_transaction, "
         "reverse_portfolio_transaction, set_portfolio_holdings) read and write the user's own SAHMK portfolios. "
         "For set_portfolio_holdings, always run a dry run first, show the plan, and apply only after the user confirms. "
-        "For get_financials/get_dividends/get_historical/get_depth/get_trades, requires exact exchange symbol. "
+        "For get_financials/get_dividends/get_corporate_actions/get_historical/get_depth/get_trades, "
+        "requires exact exchange symbol. "
         "If the user provides a company name, first use companies_list. "
         "If a previous tool result included resolved_instrument.symbol, reuse that symbol. "
         "Example flow: User says 'سعر الراجحي' -> get_quote(identifier='الراجحي'). "
@@ -886,7 +888,8 @@ def get_company(
     """Get a company profile for a Saudi stock, including sector, industry, fundamentals, valuation, technical indicators, and analyst consensus.
     Use this when the user asks about a company's profile, key metrics, or detailed information.
     Every plan also gets the listing fields: listing_status, listing_date (first session on the
-    exchange, through a market transfer), market_listing_date, delisted_on, inactive_reason
+    exchange, through a market transfer), market_listing_date, delisted_on (last session
+    listed; the last trade can be earlier), inactive_reason
     ('transferred', 'merged' or 'delisted') and related_symbols. A company that moved from Nomu
     to the Main Market lists its old symbol as TRANSFERRED_FROM; its history is served under the
     new symbol too."""
@@ -993,18 +996,21 @@ def get_ratios(
     ],
     history: Annotated[
         Literal["latest", "3y", "5y", "10y", "max"],
-        "History window for ratios.",
+        "latest (default) or years of ratio history. Anything but latest needs the Pro plan.",
     ] = "latest",
     period: Annotated[
         Literal["annual", "quarterly"],
-        "Statement period for ratios.",
+        "annual (default) or quarterly (Pro plan).",
     ] = "annual",
     metrics: Annotated[
         Literal["core", "extended"],
-        "Metrics profile for ratios.",
+        "core (default) or extended (Pro plan).",
     ] = "core",
 ) -> dict:
-    """Get calculated financial ratios for one Saudi-listed company. Starter returns latest annual core ratios; Pro supports history, quarterly, and extended metrics."""
+    """Get calculated financial ratios for one Saudi-listed company.
+    For the latest ratios send only symbol: the defaults (latest, annual, core) work on
+    Starter and above. Other history values, quarterly and extended need Pro.
+    To compare up to 3 companies, use compare_symbols."""
     normalized_symbol = _normalize_symbol_input(symbol)
     client = _get_client()
     try:
@@ -1055,7 +1061,8 @@ def compare_symbols(
         "Metrics profile, e.g. 'core' or 'extended'. Default 'core'.",
     ] = "core",
 ) -> dict:
-    """Compare multiple Saudi-listed companies using normalized financial ratios and key metrics. Starter supports up to 3 symbols; Pro supports up to 10."""
+    """Compare Saudi-listed companies by financial ratios and key metrics, latest period, in one call.
+    Prefer this to several get_ratios calls. Starter supports up to 3 symbols; Pro supports up to 10."""
     normalized_symbols = _normalize_symbol_list_input(symbols)
     client = _get_client()
     try:
@@ -1133,6 +1140,41 @@ def get_dividends(
             else:
                 raise error
     return _normalize_dividends_response(raw)
+
+
+@mcp.tool(annotations=_tool_annotations("Get Corporate Actions"))
+def get_corporate_actions(
+    symbol: Annotated[
+        str,
+        "Requires exact exchange symbol. If the user provides a company name, first use companies_list. "
+        "If a previous tool result included resolved_instrument.symbol, reuse that symbol. "
+        "Example: '1010'.",
+    ],
+    action_type: Annotated[
+        Optional[Literal["BONUS_ISSUE", "SHARE_SPLIT"]],
+        "Optional filter. Omit for both.",
+    ] = None,
+) -> dict:
+    """Get completed bonus issues and share splits for one company, newest first, with the share
+    counts before and after. Starter and above.
+    adjustment_date is the first session with adjusted prices. Rights issues, capital reductions,
+    reverse splits and cash dividends are not included, so an empty list does not mean the company
+    had none of those; use get_dividends for cash dividends."""
+    normalized_symbol = _normalize_symbol_input(symbol)
+    client = _get_client()
+    kwargs = {} if action_type is None else {"type": action_type}
+    try:
+        return _to_raw_response(client.corporate_actions(normalized_symbol, **kwargs))
+    except SahmkError as error:
+        try:
+            _raise_if_ambiguous_identifier(error, normalized_symbol)
+        except SahmkError:
+            resolved_symbol = _resolve_symbol_from_unknown_identifier_error(
+                client, normalized_symbol, error
+            )
+            if resolved_symbol and resolved_symbol != normalized_symbol:
+                return _to_raw_response(client.corporate_actions(resolved_symbol, **kwargs))
+            raise error
 
 
 @mcp.tool(annotations=_tool_annotations("Get Market Depth"))
@@ -1275,6 +1317,34 @@ def get_events(
     return _normalize_events_response(raw)
 
 
+def _with_incomplete_note(payload: Any) -> Any:
+    """Say plainly that a page of bars stops before the requested end date.
+
+    Same wording as the hosted server. The note goes first, so it is read
+    before several hundred bars.
+    """
+    if not isinstance(payload, dict):
+        return payload
+    bars = payload.get("data")
+    if not payload.get("has_more") or not isinstance(bars, list) or not bars:
+        return payload
+    try:
+        total = int(payload["total"])
+        next_offset = int(payload.get("offset") or 0) + len(bars)
+    except (KeyError, TypeError, ValueError):
+        return payload
+    last = bars[-1] if isinstance(bars[-1], dict) else {}
+    last_at = last.get("date") or last.get("datetime") or last.get("timestamp") or "the last bar shown"
+    note = (
+        f"INCOMPLETE: these {len(bars)} bars stop at {last_at}. {total - next_offset} later bars, "
+        f"up to {payload.get('to') or 'the requested end date'}, are not included. "
+        f"To continue, call again with offset={next_offset}."
+    )
+    if payload.get("interval") == "1d":
+        note += " To cover the whole period in one call, use interval=1w or 1mo."
+    return {"note": note, **payload}
+
+
 @mcp.tool(annotations=_tool_annotations("Get Historical Prices"))
 def get_historical(
     symbol: Annotated[
@@ -1311,9 +1381,17 @@ def get_historical(
         "Optional 'realtime' or 'delayed', intraday intervals only. 'delayed' returns only bars "
         "that closed at least 15 minutes ago.",
     ] = None,
+    limit: Annotated[Optional[int], "Bars per call, 1-2000. Default 500."] = None,
+    offset: Annotated[
+        Optional[int],
+        "Bars to skip from the oldest. Use the note's next offset to continue.",
+    ] = None,
 ) -> dict:
     """Get historical OHLCV price data for a Saudi stock over a date range.
-    Use this when the user asks for past prices, price trends, or chart-style historical data."""
+    Use this when the user asks for past prices, price trends, or chart-style historical data.
+    Bars come oldest first, 500 per call unless limit is set. When has_more is true the latest
+    bars are missing: follow the note in the result before describing the whole period. For more
+    than about two years, use interval=1w or 1mo unless the user needs daily bars."""
     _validate_date(from_date, "from_date")
     _validate_date(to_date, "to_date")
     if interval and interval not in _HISTORICAL_INTERVALS:
@@ -1324,15 +1402,23 @@ def get_historical(
         )
     if adjustment is not None and adjustment not in ("capital", "none"):
         raise ValueError("Invalid adjustment: must be 'capital' or 'none'.")
+    if limit is not None and (_positive_int(limit, "limit") > 2000):
+        raise ValueError(f"Invalid limit: '{limit}'. Must be between 1 and 2000.")
+    if offset is not None and (isinstance(offset, bool) or not isinstance(offset, int) or offset < 0):
+        raise ValueError(f"Invalid offset: '{offset}'. Must be an integer greater than or equal to 0.")
     historical_kwargs: dict[str, Any] = {"from_date": from_date, "to_date": to_date, "interval": interval}
     if adjustment is not None:
         # Only sent when asked, so older sahmk SDKs keep working.
         historical_kwargs["adjustment"] = adjustment
     historical_kwargs.update(_data_mode_kwargs(data_mode))
+    if limit is not None:
+        historical_kwargs["limit"] = limit
+    if offset is not None:
+        historical_kwargs["offset"] = offset
     normalized_symbol = _normalize_symbol_input(symbol)
     client = _get_client()
     try:
-        return client.historical(normalized_symbol, **historical_kwargs).raw
+        return _with_incomplete_note(client.historical(normalized_symbol, **historical_kwargs).raw)
     except SahmkError as error:
         try:
             _raise_if_ambiguous_identifier(error, normalized_symbol)
@@ -1341,8 +1427,8 @@ def get_historical(
                 client, normalized_symbol, error
             )
             if resolved_symbol and resolved_symbol != normalized_symbol:
-                return _to_raw_response(
-                    client.historical(resolved_symbol, **historical_kwargs)
+                return _with_incomplete_note(
+                    _to_raw_response(client.historical(resolved_symbol, **historical_kwargs))
                 )
             raise error
 
@@ -1388,8 +1474,8 @@ def companies_list(
     list of companies with accumulated losses and company disclosures. A company
     not on the list is 'not_flagged'; 'unknown' means neither source covers it.
     ETFs, closed-end funds and Sukuk are 'not_applicable'.
-    Each result also has listing_date, market_listing_date, delisted_on,
-    inactive_reason and related_symbols (other symbols of the same company, such as
+    Each result also has listing_date, market_listing_date, delisted_on (last session
+    listed; the last trade can be earlier), inactive_reason and related_symbols (other symbols of the same company, such as
     the old Nomu symbol of a company that moved to the Main Market)."""
     _validate_limit_offset(limit=limit, offset=offset)
     normalized_market = _normalize_market(market, name="market")
@@ -1451,7 +1537,10 @@ _PortfolioId = Annotated[int, "Portfolio id (positive integer) from get_portfoli
 def get_portfolios(
     workspace_id: Annotated[Optional[int], "Optional workspace id filter."] = None,
 ) -> dict:
-    """List the user's SAHMK portfolios, most recently updated first."""
+    """List the user's SAHMK portfolios with their ids, most recently updated first.
+    Call this first: every other portfolio tool needs a portfolio_id from this list.
+    A SAHMK portfolio is a record the user keeps of their holdings; it is not a brokerage
+    account and no orders are placed."""
     if workspace_id is not None:
         workspace_id = _positive_int(workspace_id, "workspace_id")
     return _get_client().portfolios(workspace_id=workspace_id)
@@ -1459,7 +1548,8 @@ def get_portfolios(
 
 @mcp.tool(annotations=_portfolio_annotations("Get Portfolio"))
 def get_portfolio(portfolio_id: _PortfolioId) -> dict:
-    """Get one portfolio by id."""
+    """Get one portfolio's name, description and settings by portfolio_id (from get_portfolios).
+    For holdings, cash and profit or loss, use get_portfolio_summary."""
     return _get_client().portfolio(_positive_int(portfolio_id, "portfolio_id"))
 
 
@@ -1470,7 +1560,8 @@ def create_portfolio(
     workspace: Annotated[Optional[int], "Optional workspace id to link."] = None,
     metadata: Annotated[Optional[dict], "Optional object of your own fields."] = None,
 ) -> dict:
-    """Create a portfolio."""
+    """Create a new, empty portfolio. Use it only when the user asks for a new portfolio, and
+    check get_portfolios first. How many portfolios a user can keep depends on their SAHMK plan."""
     if not str(name or "").strip():
         raise ValueError("name is required.")
     if workspace is not None:
@@ -1482,7 +1573,8 @@ def create_portfolio(
 
 @mcp.tool(annotations=_portfolio_annotations("List Portfolio Transactions"))
 def get_portfolio_transactions(portfolio_id: _PortfolioId) -> dict:
-    """List the full transaction ledger for one portfolio, newest first."""
+    """List one portfolio's recorded transactions (deposits, buys, sells, withdrawals,
+    dividends and fees), newest first."""
     return _get_client().portfolio_transactions(_positive_int(portfolio_id, "portfolio_id"))
 
 
@@ -1513,7 +1605,12 @@ def create_portfolio_transaction(
         Optional[str], "Batch mode: required key for the whole batch."
     ] = None,
 ) -> dict:
-    """Create one portfolio transaction or an explicit atomic batch.
+    """Record one transaction the user made at their broker, or an atomic batch; it does not
+    place an order. Buys are paid from the portfolio's cash and are rejected if cash would go
+    negative, so record a deposit first. For a buy or sell, amount_sar is quantity times
+    unit_price_sar. Send an idempotency_key so a retry is not recorded twice.
+    To enter positions the user already holds, set_portfolio_holdings is simpler.
+    Confirm the details with the user before recording.
     Transactions are append-only by executed_at order; backdated entries before the
     latest executed_at are rejected."""
     pid = _positive_int(portfolio_id, "portfolio_id")
@@ -1603,8 +1700,9 @@ def set_portfolio_holdings(
         Optional[int], "Optional guard: apply fails if the ledger moved since the dry run."
     ] = None,
 ) -> dict:
-    """Set target holdings for a portfolio with a dry-run/apply plan token flow.
-    Run with dry_run=true first, show the user the plan, and apply only after they confirm.
+    """Set a portfolio to the holdings the user says they have: the simplest way to enter an
+    existing portfolio. Call with dry_run=true first, show the user the planned changes, and
+    apply only after they confirm, by sending the plan_token from the dry run.
     Applying writes ledger transactions."""
     pid = _positive_int(portfolio_id, "portfolio_id")
     if not isinstance(holdings, list):
@@ -1647,7 +1745,8 @@ def reverse_portfolio_transaction(
     notes: Annotated[Optional[str], "Optional note."] = None,
     metadata: Annotated[Optional[dict], "Optional object of your own fields."] = None,
 ) -> dict:
-    """Reverse a transaction by id. Only the portfolio's latest transaction can be reversed."""
+    """Undo a recorded transaction by id, for example one entered by mistake. Only the
+    portfolio's latest transaction can be reversed. Confirm with the user first."""
     return _get_client().reverse_portfolio_transaction(
         _positive_int(portfolio_id, "portfolio_id"),
         _positive_int(transaction_id, "transaction_id"),
@@ -1658,7 +1757,10 @@ def reverse_portfolio_transaction(
 
 @mcp.tool(annotations=_portfolio_annotations("Get Portfolio Summary"))
 def get_portfolio_summary(portfolio_id: _PortfolioId) -> dict:
-    """Get cash, holdings, and P&L for one portfolio."""
+    """How a portfolio is doing now: each holding with quantity, average cost, current price,
+    market value and unrealized profit or loss, plus cash, total value and realized profit or
+    loss. Prices follow the user's plan (delayed or real-time). Use it for questions like
+    'how is my portfolio doing'."""
     return _get_client().portfolio_summary(_positive_int(portfolio_id, "portfolio_id"))
 
 
@@ -1667,7 +1769,8 @@ def get_portfolio_performance(
     portfolio_id: _PortfolioId,
     days: Annotated[Optional[int], "Optional window in days (default: 30)."] = None,
 ) -> dict:
-    """Get the daily equity series for one portfolio."""
+    """Daily portfolio value over the last `days` days, with the return and profit or loss for
+    the period. The longest period allowed depends on the user's SAHMK plan."""
     if days is not None:
         days = _positive_int(days, "days")
     return _get_client().portfolio_performance(

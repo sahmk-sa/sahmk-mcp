@@ -4,6 +4,14 @@ All notable changes to the `sahmk-mcp` server are documented in this file.
 
 ## Unreleased
 
+## 1.4.0
+
+- `get_historical` takes `limit` and `offset`. Bars come oldest first, 500 per call by default, so a longer range was missing its latest bars with no way to page to them. The result now starts with a `note` that says where the bars stop and how to continue, the same as the hosted server.
+- New tool `get_corporate_actions`: completed bonus issues and share splits, with the share counts before and after (Starter and above).
+- Portfolio, `get_ratios` and `compare_symbols` descriptions match the hosted server: record a deposit before a buy, preview holdings before applying, confirm before changing anything, and which ratio options need Pro.
+- `get_company` and `companies_list` describe `delisted_on` as the last session listed, not the last traded.
+- Requires `sahmk` 1.4.0 or later (`corporate_actions()`).
+
 ## 1.3.0
 
 - `companies_list` takes `include_inactive` (Starter and above) to also list delisted and transferred symbols, and every result carries `listing_date`, `market_listing_date`, `delisted_on`, `inactive_reason` and `related_symbols`.

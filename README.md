@@ -32,6 +32,7 @@ Both expose the same 24 tools over the same data, and your plan decides what eac
 | `get_ratios` | Calculated financial ratios *(Starter/Pro features vary)* |
 | `compare_symbols` | Multi-symbol normalized ratio/metrics comparison *(Starter/Pro limits vary)* |
 | `get_dividends` | Dividend history and yield data *(Starter+ plan)* |
+| `get_corporate_actions` | Completed bonus issues and share splits *(Starter+ plan)* |
 | `get_depth` | Order-book depth (bid/ask ladder, spread, imbalance) *(entitlement-gated)* |
 | `get_trades` | Live trade prints / tape, newest first or one session by `date` with cursor paging *(Pro+ plan)* |
 | `get_events` | AI-generated stock event summaries *(Pro+ plan)* |
@@ -84,7 +85,7 @@ Optional: `SAHMK_BASE_URL` overrides the REST base URL. The default is `https://
 pip install sahmk-mcp
 ```
 
-Python 3.10 or newer. Installs the [`sahmk`](https://github.com/sahmk-sa/sahmk-python) SDK (`>=1.3.0`) and `fastmcp`.
+Python 3.10 or newer. Installs the [`sahmk`](https://github.com/sahmk-sa/sahmk-python) SDK (`>=1.4.0`) and `fastmcp`.
 
 ## Security
 
@@ -157,6 +158,8 @@ sahmk-mcp
 - `get_ratios` and `compare_symbols` return a short `meta`: `period`, `metrics`, `warnings`.
 - `get_dividends.symbol`: prefers exact exchange symbol; a name or alias is resolved when possible.
 - `get_dividends.limit` / `get_dividends.offset`: history is newest announcement first, up to 50 rows a page. The response's `total` and `has_more` say whether another page follows at `offset + limit`.
+- `get_corporate_actions.symbol`: prefers exact exchange symbol; a name or alias is resolved when possible.
+- `get_corporate_actions.action_type`: optional `BONUS_ISSUE` or `SHARE_SPLIT`. Rights issues, capital reductions, reverse splits, and cash dividends are not included.
 - `get_depth.symbol`: prefers exact exchange symbol; a name or alias is resolved when possible.
 - `get_depth.levels`: optional integer from 1 to 20 (default 5; your entitlement may cap below the request).
 - `get_trades.symbol`: prefers exact exchange symbol; a name or alias is resolved when possible.
@@ -175,6 +178,7 @@ sahmk-mcp
 - `companies_list.accumulated_losses`: `flagged`, `not_flagged`, `unknown`, `not_applicable`, or a band (`20_35`, `35_50`, `50_plus`). Each row carries `screening.accumulated_losses` with `status` and `band`; Starter and above also get `percent_of_capital`, `as_of`, and `source`. Status comes from the Saudi Exchange list of companies with accumulated losses and company disclosures: a company not on the list is `not_flagged`, and `unknown` means neither source covers it. ETFs, closed-end funds, and Sukuk are `not_applicable`.
 - `get_historical.interval`: `1min`, `5min`, `15min`, `30min`, `60min`, `1d`, `1w`, or `1mo` (default `1d`). A `1w` bar is one Saudi trading week, Sunday to Thursday (Saturday to Wednesday before 30 June 2013). Legacy aliases `30m`, `60m`, and `1m` are accepted; `1m` means one month, not one minute.
 - `get_historical.adjustment`: `capital` (default) is adjusted for bonus shares, stock splits, and rights issues; cash dividends are not deducted. `none` is prices as traded, with no adjustment. Same fields either way; `adjusted_close` stays the capital-adjusted close. Daily, weekly, and monthly bars only; intraday bars are as traded. The response's `adjustment` field says which prices were returned. A symbol without unadjusted prices returns HTTP 422 `UNADJUSTED_UNAVAILABLE`.
+- `get_historical.limit` / `get_historical.offset`: bars come oldest first, 500 a call by default and up to 2000. When `has_more` is true the latest bars are missing, and the result starts with a `note` giving the next `offset`.
 - Portfolio tools take `portfolio_id` as a positive integer from `get_portfolios`.
 - `create_portfolio_transaction`: single mode needs `transaction_type` (`deposit`, `buy`, `sell`, `withdrawal`, `dividend`, `fee`) and `amount_sar`; batch mode sends `transactions` plus `batch_idempotency_key` and no single-mode fields. Entries dated before the latest `executed_at` are rejected.
 - `set_portfolio_holdings`: `scope` is `full` or `partial`; `cash_policy` is `auto_fund` or `require_cash`; `dry_run` defaults to true; applying needs the dry run's `plan_token`.
@@ -196,6 +200,7 @@ sahmk-mcp
 - Compare symbols defaults: `compare_symbols(symbols=["1120", "1180", "1010"])`
 - Compare symbols extended: `compare_symbols(symbols=["1120", "1180", "1010", "2222"], metrics="extended")`
 - Dividends by exact symbol: `get_dividends(symbol="1120")`
+- Bonus issues and splits: `get_corporate_actions(symbol="1010")`
 - Market depth by exact symbol: `get_depth(symbol="2222")`
 - Market depth with levels: `get_depth(symbol="2222", levels=10)`
 - Recent trades by exact symbol: `get_trades(symbol="2222")`
@@ -208,6 +213,7 @@ sahmk-mcp
 - Events for one symbol: `get_events(symbol="1120", limit=5)`
 - Historical by exact symbol: `get_historical(symbol="1120", interval="1d")`
 - Historical with explicit daily date range args: `get_historical(symbol="1120", from_date="2026-01-01", to_date="2026-03-31", interval="1d")`
+- Next page of a long range: `get_historical(symbol="1120", from_date="2022-01-01", offset=500)`
 - Intraday historical by exact symbol (plan-gated by API key): `get_historical(symbol="1120", interval="60min")`
 - One-minute bars: `get_historical(symbol="2222", interval="1min")`
 - Monthly bars: `get_historical(symbol="2222", interval="1mo")`
