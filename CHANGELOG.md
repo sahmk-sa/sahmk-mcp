@@ -4,6 +4,11 @@ All notable changes to the `sahmk-mcp` server are documented in this file.
 
 ## Unreleased
 
+## 1.5.0
+
+- `get_market_summary` also returns `market_status`: whether the market is open, the current session, and when it next opens and closes, the same as the hosted server. This uses one more API request per call.
+- Requires `sahmk` 1.6.0 or later (`market_status()`).
+
 ## 1.4.0
 
 - `get_historical` takes `limit` and `offset`. Bars come oldest first, 500 per call by default, so a longer range was missing its latest bars with no way to page to them. The result now starts with a `note` that says where the bars stop and how to continue, the same as the hosted server.

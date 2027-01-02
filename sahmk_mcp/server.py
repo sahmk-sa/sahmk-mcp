@@ -10,7 +10,7 @@ from sahmk import SahmkClient, SahmkError
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # Keep in step with the sahmk requirement in pyproject.toml.
-_MIN_SAHMK_VERSION = (1, 4, 0)
+_MIN_SAHMK_VERSION = (1, 6, 0)
 # Default REST base URL. Override with SAHMK_BASE_URL.
 _DEFAULT_BASE_URL = "https://api.sahmk.sa/api/v1"
 # Canonical intervals first, then legacy aliases the API still accepts.
@@ -33,7 +33,7 @@ mcp = FastMCP(
         "(e.g. '2222' for Aramco, '1120' for Al Rajhi Bank, '7010' for STC) "
         "or company names and aliases, in Arabic or English. "
         "Use get_quote for a single stock price, get_quotes to compare multiple stocks, "
-        "get_market_summary for the overall market (optionally by index), get_market_movers for top gainers/losers/leaders, "
+        "get_market_summary for the overall market (optionally by index) and whether it is open, get_market_movers for top gainers/losers/leaders, "
         "get_sectors for sector performance, get_company for company details, get_financials and get_dividends for fundamentals, "
         "get_depth for order-book depth (bid/ask ladder), get_trades for recent live trade prints (Pro+), "
         "get_events for AI stock event summaries (Pro+), "
@@ -786,6 +786,33 @@ def get_quotes(
         _raise_if_ambiguous_identifier(error, joined)
 
 
+# The same fields, in the same order, as the hosted server's market_status.
+_MARKET_STATUS_FIELDS = (
+    "session",
+    "is_open",
+    "is_trading_day",
+    "session_source",
+    "next_open",
+    "next_close",
+    "coverage",
+)
+
+
+def _with_market_status(client: SahmkClient, summary: Any, **mode_kwargs: Any) -> Any:
+    """Add market_status to a market summary. Costs one more API request."""
+    if not isinstance(summary, dict):
+        return summary
+    # The summary is already here, so never hold it back for the status: one
+    # quick attempt, and without it the summary goes out as it is.
+    client.retries = 0
+    client.timeout = 5
+    try:
+        status = client.market_status(**mode_kwargs).raw
+    except SahmkError:
+        return summary
+    return {"market_status": {name: status.get(name) for name in _MARKET_STATUS_FIELDS}, **summary}
+
+
 @mcp.tool(annotations=_tool_annotations("Get Market Summary"))
 def get_market_summary(
     index: Annotated[
@@ -799,10 +826,13 @@ def get_market_summary(
     ] = None,
 ) -> dict:
     """Get the current Saudi market summary including TASI index level, change, market direction, and advancing/declining stock counts.
-    Use this for questions about the overall market today."""
+    Use this for questions about the overall market today.
+    market_status says whether the market is open now, and when it next opens and closes. When it is closed, the figures are from the last session."""
     normalized_index = _normalize_market(index, name="index")
+    mode_kwargs = _data_mode_kwargs(data_mode)
     client = _get_client()
-    return client.market_summary(index=normalized_index, **_data_mode_kwargs(data_mode)).raw
+    summary = client.market_summary(index=normalized_index, **mode_kwargs).raw
+    return _with_market_status(client, summary, **mode_kwargs)
 
 
 @mcp.tool(annotations=_tool_annotations("Get Market Movers"))

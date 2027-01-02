@@ -191,14 +191,14 @@ class TestNewCuratedTools(unittest.TestCase):
         self.assertEqual(result, expected)
 
     def test_ensure_sahmk_min_version_allows_supported_version(self):
-        with patch("sahmk.__version__", "1.4.0"):
+        with patch("sahmk.__version__", "1.6.0"):
             server._ensure_sahmk_min_version()
 
     def test_ensure_sahmk_min_version_blocks_old_version(self):
         with patch("sahmk.__version__", "1.2.1"):
             with self.assertRaisesRegex(
                 SahmkError,
-                r"sahmk>=1\.4\.0 is required for MCP-SDK compatibility",
+                r"sahmk>=1\.6\.0 is required for MCP-SDK compatibility",
             ):
                 server._ensure_sahmk_min_version()
 
@@ -1158,6 +1158,44 @@ class TestNewCuratedTools(unittest.TestCase):
         client.market_summary.assert_called_once_with(index=None, data_mode="delayed")
         client.sectors.assert_called_once_with(index=None, data_mode="delayed")
         client.gainers.assert_called_once_with(limit=None, index=None, data_mode="delayed")
+
+    @patch("sahmk_mcp.server._get_client")
+    def test_market_summary_says_whether_the_market_is_open(self, mock_get_client):
+        status = {
+            "session": "CLOSED",
+            "is_open": False,
+            "is_trading_day": False,
+            "session_source": "schedule",
+            "next_change": "2027-01-03T09:30:00+03:00",
+            "next_open": "2027-01-03T10:00:00+03:00",
+            "next_close": "2027-01-03T15:20:00+03:00",
+            "timezone": "Asia/Riyadh",
+            "coverage": "equities",
+        }
+        client = MagicMock()
+        client.market_summary.return_value.raw = {"index": "TASI", "index_value": 9781.99}
+        client.market_status.return_value.raw = status
+        mock_get_client.return_value = client
+
+        result = server.get_market_summary(data_mode="delayed")
+
+        client.market_status.assert_called_once_with(data_mode="delayed")
+        self.assertEqual(
+            result["market_status"],
+            {k: v for k, v in status.items() if k not in ("next_change", "timezone")},
+        )
+        self.assertEqual((result["index"], result["index_value"]), ("TASI", 9781.99))
+
+    @patch("sahmk_mcp.server._get_client")
+    def test_market_summary_survives_a_failed_status(self, mock_get_client):
+        client = MagicMock()
+        client.market_summary.return_value.raw = {"index": "TASI"}
+        client.market_status.side_effect = server.SahmkError("Rate limited", status_code=429)
+        mock_get_client.return_value = client
+
+        self.assertEqual(server.get_market_summary(), {"index": "TASI"})
+        # No waiting on retries for an extra.
+        self.assertEqual((client.retries, client.timeout), (0, 5))
 
     def test_invalid_data_mode_is_rejected(self):
         with self.assertRaises(ValueError):

@@ -24,7 +24,7 @@ Both expose the same 24 tools over the same data, and your plan decides what eac
 | `get_quote` | Snapshot for one stock identifier (symbol, name, or alias) |
 | `get_quotes` | Compare multiple stock identifiers in one call |
 | `companies_list` | Company directory/symbol discovery with pagination |
-| `get_market_summary` | Summary for `TASI` or `NOMU` |
+| `get_market_summary` | Summary for `TASI` or `NOMU`, and whether the market is open (uses two API requests) |
 | `get_market_movers` | Top movers by `gainers`, `losers`, `volume`, or `value` |
 | `get_sectors` | Sector performance snapshot |
 | `get_company` | Company profile and fundamentals |
@@ -85,7 +85,7 @@ Optional: `SAHMK_BASE_URL` overrides the REST base URL. The default is `https://
 pip install sahmk-mcp
 ```
 
-Python 3.10 or newer. Installs the [`sahmk`](https://github.com/sahmk-sa/sahmk-python) SDK (`>=1.4.0`) and `fastmcp`.
+Python 3.10 or newer. Installs the [`sahmk`](https://github.com/sahmk-sa/sahmk-python) SDK (`>=1.6.0`) and `fastmcp`.
 
 ## Security
 
